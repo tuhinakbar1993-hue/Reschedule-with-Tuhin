@@ -60,10 +60,10 @@ export const ExtractedLedger: React.FC<ExtractedLedgerProps> = ({
     <div className="space-y-6 pb-20 animate-fade-in-up">
       <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl md:text-3xl font-bold bg-gradient-to-r from-[#1E3A8A] via-[#6D28D9] to-[#DC2626] bg-clip-text text-transparent tracking-tight">
+          <h1 className="font-display text-2xl md:text-3xl font-bold bg-gradient-to-r from-[#0284C7] via-[#7C3AED] to-[#C026D3] bg-clip-text text-transparent tracking-tight">
             Extracted Information &amp; Traceability
           </h1>
-          <p className="text-sm text-blue-950/75 mt-1">
+          <p className="text-sm text-[#4C1D95]/80 mt-1">
             Audit every extracted value back to its source document (including Other Supporting
             Documents), column heading, and total type. Review conflicts and missing items.
           </p>
@@ -71,7 +71,7 @@ export const ExtractedLedger: React.FC<ExtractedLedgerProps> = ({
         <button
           type="button"
           onClick={onGoToParticulars}
-          className="crystal-btn crystal-btn-blue px-4 py-2.5 text-sm whitespace-nowrap shrink-0"
+          className="crystal-btn crystal-btn-sky px-4 py-2.5 text-sm whitespace-nowrap shrink-0"
         >
           Edit Rescheduling Particulars
         </button>
@@ -90,7 +90,7 @@ export const ExtractedLedger: React.FC<ExtractedLedgerProps> = ({
               <div key={d.id} className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
-                    <span className={`font-bold ${d.resolved ? 'line-through text-purple-400' : 'text-[#1E3A8A]'}`}>
+                    <span className={`font-bold ${d.resolved ? 'line-through text-purple-400' : 'text-[#4C1D95]'}`}>
                       {d.field}
                     </span>
                     <span aria-hidden="true" className="text-purple-300">·</span>
@@ -98,8 +98,8 @@ export const ExtractedLedger: React.FC<ExtractedLedgerProps> = ({
                       {d.severity === 'critical' ? 'Critical' : d.severity === 'warning' ? 'Review required' : 'Info'}
                     </span>
                   </div>
-                  <p className="text-xs text-blue-950/75 leading-relaxed">{d.description}</p>
-                  <div className="text-xs font-mono text-[#1E3A8A] flex flex-wrap gap-x-4 gap-y-1 pt-1">
+                  <p className="text-xs text-[#3B0764]/80 leading-relaxed">{d.description}</p>
+                  <div className="text-xs font-mono text-[#0369A1] flex flex-wrap gap-x-4 gap-y-1 pt-1">
                     <span>
                       {d.sourceA}: <strong>{d.valueA}</strong>
                     </span>
@@ -127,17 +127,17 @@ export const ExtractedLedger: React.FC<ExtractedLedgerProps> = ({
       <section className="glass-card rounded-2xl overflow-hidden">
         <div className="px-5 py-4 border-b border-purple-200/60 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-sm">
-            <Search className="w-4 h-4 text-purple-500 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#A21CAF] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search field, value, or document..."
-              className="w-full pl-9 pr-3 py-2 rounded-xl border border-purple-200 bg-white/90 text-sm focus:outline-none focus:border-blue-600"
+              className="w-full pl-9 pr-3 py-2 rounded-xl border border-fuchsia-200/80 bg-white/90 text-sm text-[#3B0764] focus:outline-none focus:border-[#0284C7]"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 p-1 bg-purple-100/70 rounded-xl">
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-fuchsia-100/65 rounded-xl border border-fuchsia-200/60">
             {(['all', 'ai_extracted', 'ai_calculated', 'ai_narrative', 'manual', 'pending'] as const).map(
               (f) => (
                 <button
@@ -146,8 +146,8 @@ export const ExtractedLedger: React.FC<ExtractedLedgerProps> = ({
                   onClick={() => setOriginFilter(f)}
                   className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
                     originFilter === f
-                      ? 'bg-gradient-to-r from-blue-600 to-purple-600 text-white shadow-sm'
-                      : 'text-purple-900 hover:bg-white/60'
+                      ? 'bg-gradient-to-r from-[#0284C7] via-[#7C3AED] to-[#C026D3] text-white shadow-sm'
+                      : 'text-[#5B21B6] hover:bg-white/75'
                   }`}
                 >
                   {f === 'all' ? 'All' : ORIGIN_LABEL[f]}
@@ -165,7 +165,7 @@ export const ExtractedLedger: React.FC<ExtractedLedgerProps> = ({
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
-              <thead className="bg-gradient-to-r from-blue-50 via-purple-50 to-red-50 border-b border-purple-200/70 text-[#1E3A8A]">
+              <thead className="bg-gradient-to-r from-sky-50 via-fuchsia-50 to-green-50 border-b border-fuchsia-200/70 text-[#4C1D95]">
                 <tr>
                   <th className="text-left px-4 py-2.5 font-semibold">Memo Field</th>
                   <th className="text-right px-4 py-2.5 font-semibold">Extracted Value</th>
@@ -178,8 +178,8 @@ export const ExtractedLedger: React.FC<ExtractedLedgerProps> = ({
               <tbody className="divide-y divide-purple-100/70">
                 {filtered.map((item) => (
                   <tr key={item.id} className="hover:bg-purple-50/40">
-                    <td className="px-4 py-2.5 font-semibold text-[#131B3A]">{item.label}</td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums text-blue-900">
+                    <td className="px-4 py-2.5 font-semibold text-[#3B0764]">{item.label}</td>
+                    <td className="px-4 py-2.5 text-right font-mono tabular-nums text-[#0369A1]">
                       {item.value || '—'}
                     </td>
                     <td className="px-4 py-2.5">
@@ -196,8 +196,8 @@ export const ExtractedLedger: React.FC<ExtractedLedgerProps> = ({
                         <span className="text-purple-400">Not Provided</span>
                       )}
                     </td>
-                    <td className="px-4 py-2.5 text-blue-950/75">{item.sourceField || '—'}</td>
-                    <td className="px-4 py-2.5 text-[#1E3A8A] font-semibold">
+                    <td className="px-4 py-2.5 text-[#5B21B6]/80">{item.sourceField || '—'}</td>
+                    <td className="px-4 py-2.5 text-[#4C1D95] font-semibold">
                       {item.sourceTotalType || '—'}
                     </td>
                     <td className="px-4 py-2.5 text-purple-800">{ORIGIN_LABEL[item.origin]}</td>
@@ -211,8 +211,8 @@ export const ExtractedLedger: React.FC<ExtractedLedgerProps> = ({
 
       {missingItems.length > 0 && (
         <section className="glass-card rounded-2xl overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-purple-200/60 bg-blue-50/60">
-            <h2 className="font-display text-sm font-bold text-[#1E3A8A]">
+          <div className="px-5 py-3.5 border-b border-sky-200/70 bg-gradient-to-r from-sky-50/80 to-green-50/65">
+            <h2 className="font-display text-sm font-bold text-[#0369A1]">
               Missing Information Requiring Branch Confirmation ({missingItems.length})
             </h2>
           </div>
@@ -220,8 +220,8 @@ export const ExtractedLedger: React.FC<ExtractedLedgerProps> = ({
             {missingItems.map((m) => (
               <div key={m.id} className="px-5 py-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
-                  <span className="font-bold text-[#1E3A8A]">{m.section}: </span>
-                  <span className="text-blue-950/80">{m.item}</span>
+                  <span className="font-bold text-[#4C1D95]">{m.section}: </span>
+                  <span className="text-[#3B0764]/85">{m.item}</span>
                 </div>
                 <span className="text-red-700 font-medium whitespace-nowrap">
                   {m.requiresBranchConfirmation ? 'Branch confirmation needed' : 'Optional'}
@@ -233,10 +233,10 @@ export const ExtractedLedger: React.FC<ExtractedLedgerProps> = ({
       )}
 
       {selectedDocName && (
-        <div className="fixed inset-0 z-50 bg-[#090E29]/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-purple-300 max-w-3xl w-full max-h-[82vh] flex flex-col overflow-hidden shadow-2xl">
-            <div className="px-5 py-3.5 border-b border-purple-200 flex items-center justify-between bg-gradient-to-r from-blue-50 via-purple-50 to-red-50">
-              <h3 className="font-display text-sm font-bold text-[#1E3A8A]">
+        <div className="fixed inset-0 z-50 modal-backdrop-light flex items-center justify-center p-4">
+          <div className="bg-white/95 rounded-2xl border border-fuchsia-300/70 max-w-3xl w-full max-h-[82vh] flex flex-col overflow-hidden shadow-2xl shadow-purple-300/40">
+            <div className="px-5 py-3.5 border-b border-fuchsia-200 flex items-center justify-between bg-gradient-to-r from-sky-50 via-fuchsia-50 to-green-50">
+              <h3 className="font-display text-sm font-bold text-[#4C1D95]">
                 Source: {selectedDocName}
               </h3>
               <button
@@ -247,7 +247,7 @@ export const ExtractedLedger: React.FC<ExtractedLedgerProps> = ({
                 Close
               </button>
             </div>
-            <div className="p-4 overflow-auto bg-blue-50/30 flex-1">
+            <div className="p-4 overflow-auto bg-gradient-to-br from-sky-50/35 via-white to-fuchsia-50/35 flex-1">
               {viewedDoc?.previewDataUrl ? (
                 <img
                   src={viewedDoc.previewDataUrl}

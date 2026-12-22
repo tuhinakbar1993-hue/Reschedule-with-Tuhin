@@ -55,15 +55,16 @@ const NAV_ITEMS: Array<{
   id: WorkspaceSection;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  iconColor: string;
 }> = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'upload', label: 'Upload Documents', icon: Upload },
-  { id: 'analysis', label: 'AI Document Analysis', icon: FileSearch },
-  { id: 'extracted', label: 'Extracted Information', icon: Database },
-  { id: 'particulars', label: 'Rescheduling Particulars', icon: FileSpreadsheet },
-  { id: 'preview', label: 'Memo Preview', icon: FileText },
-  { id: 'export', label: 'Export Documents', icon: FileDown },
-  { id: 'developer', label: 'About Developer', icon: UserCheck },
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, iconColor: 'text-[#0284C7]' },
+  { id: 'upload', label: 'Upload Documents', icon: Upload, iconColor: 'text-[#16A34A]' },
+  { id: 'analysis', label: 'AI Document Analysis', icon: FileSearch, iconColor: 'text-[#7C3AED]' },
+  { id: 'extracted', label: 'Extracted Information', icon: Database, iconColor: 'text-[#C026D3]' },
+  { id: 'particulars', label: 'Rescheduling Particulars', icon: FileSpreadsheet, iconColor: 'text-[#0284C7]' },
+  { id: 'preview', label: 'Memo Preview', icon: FileText, iconColor: 'text-[#16A34A]' },
+  { id: 'export', label: 'Export Documents', icon: FileDown, iconColor: 'text-[#DC2626]' },
+  { id: 'developer', label: 'About Developer', icon: UserCheck, iconColor: 'text-[#C026D3]' },
 ];
 
 export default function App() {
@@ -433,7 +434,7 @@ export default function App() {
     [memo.discrepancies]
   );
 
-  // FIRST SCREEN: Developer Introduction + Persistent Floating Panel
+  // FIRST SCREEN: Developer Introduction + Persistent Light Floating Panel
   if (!started) {
     return (
       <>
@@ -444,28 +445,28 @@ export default function App() {
           onResetPhoto={handleResetDevPhoto}
           onStart={() => setStarted(true)}
         />
-        <FloatingDeveloperPanel photoSrc={developerPhoto} variant="dark" />
+        <FloatingDeveloperPanel photoSrc={developerPhoto} variant="light" />
       </>
     );
   }
 
   return (
-    <div className="min-h-screen flex bg-workspace-canvas text-[#131B3A]">
-      {/* Mobile Sidebar Backdrop */}
+    <div className="min-h-screen flex bg-workspace-canvas text-[#3B0764]">
+      {/* Mobile Sidebar Backdrop (Light translucent frosted) */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 bg-[#090E29]/65 backdrop-blur-xs z-40 lg:hidden"
+          className="fixed inset-0 modal-backdrop-light z-40 lg:hidden"
           onClick={() => setMobileMenuOpen(false)}
         />
       )}
 
-      {/* Left Navigation Sidebar (Blue / Purple / Red dark glass) */}
+      {/* Left Navigation Sidebar — Bright Light Glassmorphism (Sky Blue / Purple / Orchid / Green / Red) */}
       <aside
-        className={`no-print fixed lg:sticky top-0 left-0 z-50 h-screen w-[272px] shrink-0 bg-dark-banking text-white flex flex-col border-r border-purple-300/20 shadow-2xl transition-transform lg:translate-x-0 ${
+        className={`no-print fixed lg:sticky top-0 left-0 z-50 h-screen w-[274px] shrink-0 bg-sidebar-light text-[#3B0764] flex flex-col border-r border-fuchsia-300/45 shadow-lg shadow-purple-200/40 transition-transform lg:translate-x-0 ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="px-5 py-5 border-b border-purple-300/20 flex items-center justify-between gap-2">
+        <div className="px-5 py-5 border-b border-fuchsia-200/70 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => setStarted(false)}
@@ -474,14 +475,14 @@ export default function App() {
             <img
               src="/assets/extracted/sib_logo.jpg"
               alt="Sammilito Islami Bank PLC"
-              className="h-9 w-auto rounded-lg bg-white p-0.5 shrink-0 object-contain ring-1 ring-purple-200/40"
+              className="h-9 w-auto rounded-lg bg-white p-0.5 shrink-0 object-contain ring-1 ring-fuchsia-300/60 shadow-sm"
               referrerPolicy="no-referrer"
             />
             <div className="min-w-0">
-              <div className="font-display text-sm font-bold leading-tight text-white truncate group-hover:text-blue-200 transition-colors">
+              <div className="font-display text-sm font-bold leading-tight bg-gradient-to-r from-[#0284C7] via-[#7C3AED] to-[#C026D3] bg-clip-text text-transparent truncate group-hover:opacity-85 transition-opacity">
                 Reschedule with Tuhin
               </div>
-              <div className="text-[11px] text-purple-200/85 truncate">
+              <div className="text-[11px] font-medium text-[#15803D] truncate">
                 SAMD · Union Bank Unit
               </div>
             </div>
@@ -489,7 +490,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setMobileMenuOpen(false)}
-            className="lg:hidden text-purple-200 hover:text-white cursor-pointer"
+            className="lg:hidden text-[#A21CAF] hover:text-[#DC2626] cursor-pointer"
             aria-label="Close menu"
           >
             <X className="w-5 h-5" />
@@ -508,25 +509,37 @@ export default function App() {
                   setActiveSection(item.id);
                   setMobileMenuOpen(false);
                 }}
-                className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer whitespace-nowrap ${
+                className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer whitespace-nowrap ${
                   active
-                    ? 'bg-gradient-to-r from-blue-600/80 via-purple-600/75 to-red-600/65 text-white border border-purple-200/35 shadow-lg'
-                    : 'text-blue-100/80 border border-transparent hover:bg-white/10 hover:text-white'
+                    ? 'bg-gradient-to-r from-[#0284C7] via-[#7C3AED] to-[#C026D3] text-white shadow-md shadow-purple-300/50 border border-white/60'
+                    : 'text-[#4C1D95]/85 border border-transparent hover:bg-white/70 hover:border-fuchsia-200/80 hover:text-[#0369A1]'
                 }`}
               >
                 <span className="flex items-center gap-2.5 min-w-0">
                   <Icon
-                    className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-purple-200/80'}`}
+                    className={`w-4 h-4 shrink-0 ${active ? 'text-white' : item.iconColor}`}
                   />
                   <span className="truncate">{item.label}</span>
                 </span>
                 {item.id === 'upload' && documents.length > 0 && (
-                  <span className="text-[11px] font-mono tabular-nums text-blue-100 px-1.5 py-0.5 rounded-md bg-white/10">
+                  <span
+                    className={`text-[11px] font-mono tabular-nums px-1.5 py-0.5 rounded-md ${
+                      active
+                        ? 'bg-white/25 text-white'
+                        : 'bg-green-100 text-[#15803D] border border-green-300/60'
+                    }`}
+                  >
                     {documents.length}
                   </span>
                 )}
                 {item.id === 'extracted' && openDiscrepancyCount > 0 && (
-                  <span className="text-[11px] font-mono tabular-nums text-red-100 px-1.5 py-0.5 rounded-md bg-red-500/35 border border-red-300/30">
+                  <span
+                    className={`text-[11px] font-mono tabular-nums px-1.5 py-0.5 rounded-md ${
+                      active
+                        ? 'bg-white/25 text-white'
+                        : 'bg-red-100 text-[#B91C1C] border border-red-300/70'
+                    }`}
+                  >
                     {openDiscrepancyCount}
                   </span>
                 )}
@@ -535,10 +548,10 @@ export default function App() {
           })}
         </nav>
 
-        <div className="p-4 border-t border-purple-300/20 space-y-2.5">
+        <div className="p-4 border-t border-fuchsia-200/70 space-y-2.5">
           {sampleTemplate && (
-            <div className="px-3 py-2 rounded-xl bg-white/10 border border-purple-300/25 text-[11px] text-purple-100 flex items-center gap-2">
-              <FileType2 className="w-3.5 h-3.5 shrink-0 text-blue-200" />
+            <div className="px-3 py-2 rounded-xl bg-white/75 border border-sky-300/60 text-[11px] text-[#0369A1] flex items-center gap-2 font-medium">
+              <FileType2 className="w-3.5 h-3.5 shrink-0 text-[#0284C7]" />
               <span className="truncate" title={sampleTemplate.fileName}>
                 {sampleTemplate.fileName}
               </span>
@@ -547,12 +560,12 @@ export default function App() {
           <button
             type="button"
             onClick={() => setConfirmResetOpen(true)}
-            className="crystal-btn crystal-btn-dark-ghost w-full px-3 py-2 text-xs"
+            className="crystal-btn crystal-btn-ghost w-full px-3 py-2 text-xs"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw className="w-3.5 h-3.5 text-[#DC2626]" />
             <span>Start New Case</span>
           </button>
-          <p className="text-[11px] text-purple-200/70 text-center leading-snug">
+          <p className="text-[11px] font-medium text-[#15803D]/85 text-center leading-snug">
             Session autosaved locally
           </p>
         </div>
@@ -560,25 +573,25 @@ export default function App() {
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Compact Glass Top Bar */}
-        <header className="no-print sticky top-0 z-30 h-15 px-5 md:px-8 glass-card border-x-0 border-t-0 border-b border-purple-200/60 flex items-center justify-between gap-4 shrink-0">
+        {/* Compact Light Glass Top Bar */}
+        <header className="no-print sticky top-0 z-30 h-15 px-5 md:px-8 glass-card border-x-0 border-t-0 border-b border-fuchsia-200/70 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-1.5 rounded-lg text-purple-700 hover:bg-purple-100/70 cursor-pointer"
+              className="lg:hidden p-1.5 rounded-lg text-[#A21CAF] hover:bg-fuchsia-100/70 cursor-pointer"
               aria-label="Open menu"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div className="text-sm text-blue-950/70 truncate">
-              <span className="font-display font-bold text-[#1E3A8A]">
+            <div className="text-sm text-[#5B21B6]/75 truncate">
+              <span className="font-display font-bold bg-gradient-to-r from-[#0284C7] via-[#7C3AED] to-[#C026D3] bg-clip-text text-transparent">
                 {NAV_ITEMS.find((i) => i.id === activeSection)?.label}
               </span>
               {memo.header.accountName && (
                 <>
-                  <span className="mx-2 text-purple-300">/</span>
-                  <span className="text-[#4C1D95] font-medium">{memo.header.accountName}</span>
+                  <span className="mx-2 text-fuchsia-400">/</span>
+                  <span className="text-[#15803D] font-semibold">{memo.header.accountName}</span>
                 </>
               )}
             </div>
@@ -586,7 +599,7 @@ export default function App() {
 
           <div className="flex items-center gap-3 shrink-0">
             {memo.mainTable.grandTotalOS && (
-              <span className="hidden md:inline text-xs font-mono tabular-nums text-[#1E3A8A] font-semibold">
+              <span className="hidden md:inline text-xs font-mono tabular-nums text-[#0369A1] font-semibold">
                 O/S: {memo.mainTable.grandTotalOS} M BDT
               </span>
             )}
@@ -601,25 +614,25 @@ export default function App() {
           </div>
         </header>
 
-        {/* Status Toast / Notice (Strict Blue / Purple / Red) */}
+        {/* Status Toast / Notice (Sky Blue / Green / Red) */}
         {statusNotice && (
           <div className="no-print px-5 md:px-8 pt-4 animate-fade-in-up">
             <div
               className={`px-4 py-2.5 rounded-xl border text-xs flex items-center justify-between gap-3 backdrop-blur-md ${
                 statusNotice.type === 'error'
-                  ? 'bg-red-50/90 border-red-300/80 text-red-900'
+                  ? 'bg-red-50/90 border-red-300 text-[#991B1B]'
                   : statusNotice.type === 'success'
-                    ? 'bg-purple-50/90 border-purple-300/80 text-[#3B0764]'
-                    : 'bg-blue-50/90 border-blue-300/80 text-[#1E3A8A]'
+                    ? 'bg-green-50/90 border-green-300 text-[#14532D]'
+                    : 'bg-sky-50/90 border-sky-300 text-[#0C4A6E]'
               }`}
             >
               <span className="flex items-center gap-2 font-medium">
                 {statusNotice.type === 'error' ? (
-                  <AlertTriangle className="w-4 h-4 shrink-0 text-red-600" />
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-[#DC2626]" />
                 ) : (
                   <CheckCircle2
                     className={`w-4 h-4 shrink-0 ${
-                      statusNotice.type === 'success' ? 'text-purple-600' : 'text-blue-600'
+                      statusNotice.type === 'success' ? 'text-[#16A34A]' : 'text-[#0284C7]'
                     }`}
                   />
                 )}
@@ -628,7 +641,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setStatusNotice(null)}
-                className="text-blue-900/60 hover:text-[#1E3A8A] cursor-pointer"
+                className="text-[#7C3AED] hover:text-[#DC2626] cursor-pointer"
                 aria-label="Dismiss notice"
               >
                 <X className="w-3.5 h-3.5" />
@@ -643,10 +656,10 @@ export default function App() {
             <div className="space-y-8 pb-24 animate-fade-in-up">
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div>
-                  <h1 className="font-display text-2xl md:text-4xl font-bold bg-gradient-to-r from-[#1E3A8A] via-[#6D28D9] to-[#DC2626] bg-clip-text text-transparent tracking-tight">
+                  <h1 className="font-display text-2xl md:text-4xl font-bold bg-gradient-to-r from-[#0284C7] via-[#7C3AED] via-55% to-[#C026D3] bg-clip-text text-transparent tracking-tight">
                     Reschedule with Tuhin
                   </h1>
-                  <p className="text-sm text-blue-950/75 mt-1.5 max-w-[66ch] leading-relaxed">
+                  <p className="text-sm text-[#4C1D95]/80 mt-1.5 max-w-[66ch] leading-relaxed">
                     Prepare the official eight-page Sammilito Islami Bank PLC rescheduling memo
                     using any combination of core and supporting client or branch documents.
                   </p>
@@ -655,9 +668,9 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setActiveSection('preview')}
-                    className="crystal-btn crystal-btn-ghost px-4 py-2.5 text-sm whitespace-nowrap"
+                    className="crystal-btn crystal-btn-orchid px-4 py-2.5 text-sm whitespace-nowrap"
                   >
-                    <FileText className="w-4 h-4 text-purple-700" />
+                    <FileText className="w-4 h-4" />
                     <span>Preview Memo</span>
                   </button>
                   <button
@@ -671,51 +684,51 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Glass Metric Summary Strip */}
+              {/* 5-Color Luminous Glass Metric Strip (Sky Blue · Purple · Green · Red) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="glass-card rounded-2xl p-5 border-t-4 border-t-[#2563EB]">
-                  <div className="text-xs font-medium text-blue-950/65">Documents Attached</div>
-                  <div className="text-3xl font-display font-bold tabular-nums text-[#1E3A8A] mt-1">
+                <div className="glass-card rounded-2xl p-5 border-t-4 border-t-[#0284C7] bg-gradient-to-br from-sky-50/75 to-white/85">
+                  <div className="text-xs font-semibold text-[#0369A1]">Documents Attached</div>
+                  <div className="text-3xl font-display font-bold tabular-nums text-[#0284C7] mt-1">
                     {documents.length}
                   </div>
-                  <div className="text-xs text-purple-800/75 mt-1">
+                  <div className="text-xs font-medium text-[#15803D] mt-1">
                     {documents.filter((d) => d.status === 'analyzed').length} analyzed with AI
                   </div>
                 </div>
-                <div className="glass-card rounded-2xl p-5 border-t-4 border-t-[#7C3AED]">
-                  <div className="text-xs font-medium text-blue-950/65">
+                <div className="glass-card rounded-2xl p-5 border-t-4 border-t-[#7C3AED] bg-gradient-to-br from-purple-50/75 to-white/85">
+                  <div className="text-xs font-semibold text-[#6D28D9]">
                     Grand-Total O/S (NET Out)
                   </div>
-                  <div className="text-2xl font-mono font-bold tabular-nums text-[#4C1D95] mt-1.5">
+                  <div className="text-2xl font-mono font-bold tabular-nums text-[#5B21B6] mt-1.5">
                     {memo.mainTable.grandTotalOS ? `${memo.mainTable.grandTotalOS}` : '—'}
                   </div>
-                  <div className="text-xs text-purple-800/75 mt-1.5">
+                  <div className="text-xs font-medium text-[#A21CAF] mt-1.5">
                     {memo.mainTable.asOnDate
                       ? `As on ${memo.mainTable.asOnDate} · M BDT`
                       : 'Million BDT (4 dec.)'}
                   </div>
                 </div>
-                <div className="glass-card rounded-2xl p-5 border-t-4 border-t-[#2563EB]">
-                  <div className="text-xs font-medium text-blue-950/65">
+                <div className="glass-card rounded-2xl p-5 border-t-4 border-t-[#16A34A] bg-gradient-to-br from-green-50/75 to-white/85">
+                  <div className="text-xs font-semibold text-[#15803D]">
                     Security Coverage (Lowest)
                   </div>
-                  <div className="text-2xl font-mono font-bold tabular-nums text-[#1E3A8A] mt-1.5">
+                  <div className="text-2xl font-mono font-bold tabular-nums text-[#16A34A] mt-1.5">
                     {memo.valuationMeta.coveragePct ? `${memo.valuationMeta.coveragePct}%` : '—'}
                   </div>
-                  <div className="text-xs text-purple-800/75 mt-1.5">
+                  <div className="text-xs font-medium text-[#0369A1] mt-1.5">
                     FSV: {memo.mainTable.securityFSV || '—'} M BDT
                   </div>
                 </div>
-                <div className="glass-card rounded-2xl p-5 border-t-4 border-t-[#DC2626]">
-                  <div className="text-xs font-medium text-blue-950/65">Open Discrepancies</div>
+                <div className="glass-card rounded-2xl p-5 border-t-4 border-t-[#DC2626] bg-gradient-to-br from-red-50/70 to-fuchsia-50/60">
+                  <div className="text-xs font-semibold text-[#B91C1C]">Open Discrepancies</div>
                   <div
                     className={`text-3xl font-display font-bold tabular-nums mt-1 ${
-                      openDiscrepancyCount > 0 ? 'text-[#DC2626]' : 'text-[#6D28D9]'
+                      openDiscrepancyCount > 0 ? 'text-[#DC2626]' : 'text-[#16A34A]'
                     }`}
                   >
                     {openDiscrepancyCount}
                   </div>
-                  <div className="text-xs text-purple-800/75 mt-1">
+                  <div className="text-xs font-medium text-[#A21CAF] mt-1">
                     {memo.missingItems.length} branch confirmation item(s)
                   </div>
                 </div>
@@ -723,28 +736,30 @@ export default function App() {
 
               {/* Guided Workflow Steps */}
               <section className="glass-card rounded-2xl overflow-hidden">
-                <div className="px-6 py-4 border-b border-purple-200/60 bg-gradient-to-r from-blue-50/80 via-purple-50/70 to-red-50/50 flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-display text-lg font-bold text-[#1E3A8A]">
+                <div className="px-6 py-4 border-b border-fuchsia-200/70 bg-gradient-to-r from-sky-50/85 via-purple-50/80 via-55% to-green-50/75 flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-display text-lg font-bold text-[#5B21B6]">
                     Preparation Workflow
                   </h2>
-                  <span className="text-xs font-medium text-purple-800/80">
+                  <span className="text-xs font-semibold text-[#0369A1]">
                     {sampleTemplate
                       ? `Export format: ${sampleTemplate.fileName}`
                       : 'Export format: Default 8-Page Template'}
                   </span>
                 </div>
-                <div className="divide-y divide-purple-100/80">
+                <div className="divide-y divide-fuchsia-100/80">
                   {[
                     {
                       num: '01',
+                      numCls: 'text-[#0284C7]',
                       title: 'Upload Core & Other Supporting Documents',
                       desc: 'Add any mix of PDF, DOCX, DOC, XLSX, XLS, JPG, JPEG, or PNG files across the 12 core categories plus Other Supporting Documents.',
                       action: 'Upload Files',
                       target: 'upload' as WorkspaceSection,
-                      btnCls: 'crystal-btn crystal-btn-blue px-3.5 py-1.5 text-xs',
+                      btnCls: 'crystal-btn crystal-btn-sky px-3.5 py-1.5 text-xs',
                     },
                     {
                       num: '02',
+                      numCls: 'text-[#7C3AED]',
                       title: 'AI Scrutiny & Collective Cross-Reference',
                       desc: 'Auto-categorize documents, map relevant supporting details across all memo sections, and synthesize the complete 8-page draft.',
                       action: 'Open Analysis',
@@ -753,22 +768,25 @@ export default function App() {
                     },
                     {
                       num: '03',
+                      numCls: 'text-[#C026D3]',
                       title: 'Verify Traceability & Discrepancies',
                       desc: 'Confirm Grand Total vs. Product Total provenance, resolve conflicting figures, and review missing branch items.',
                       action: 'Inspect Data',
                       target: 'extracted' as WorkspaceSection,
-                      btnCls: 'crystal-btn crystal-btn-ghost px-3.5 py-1.5 text-xs',
+                      btnCls: 'crystal-btn crystal-btn-orchid px-3.5 py-1.5 text-xs',
                     },
                     {
                       num: '04',
+                      numCls: 'text-[#16A34A]',
                       title: 'Review & Refine Particulars',
                       desc: 'Edit tables, recalculate deterministic Million BDT figures, lock verified sections, or regenerate narratives.',
                       action: 'Edit Particulars',
                       target: 'particulars' as WorkspaceSection,
-                      btnCls: 'crystal-btn crystal-btn-ghost px-3.5 py-1.5 text-xs',
+                      btnCls: 'crystal-btn crystal-btn-green px-3.5 py-1.5 text-xs',
                     },
                     {
                       num: '05',
+                      numCls: 'text-[#DC2626]',
                       title: 'Preview & Export Editable .docx',
                       desc: 'Inspect the 8-page layout and download your validated Word file using the default template or an uploaded sample .docx format.',
                       action: 'Preview Memo',
@@ -778,15 +796,15 @@ export default function App() {
                   ].map((step) => (
                     <div
                       key={step.num}
-                      className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-purple-50/40 transition-colors"
+                      className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-fuchsia-50/45 transition-colors"
                     >
                       <div className="flex items-start gap-4">
-                        <span className="font-mono text-xs font-bold text-[#7C3AED] pt-1 tabular-nums">
+                        <span className={`font-mono text-xs font-bold pt-1 tabular-nums ${step.numCls}`}>
                           {step.num}
                         </span>
                         <div>
-                          <h3 className="text-sm font-bold text-[#1E3A8A]">{step.title}</h3>
-                          <p className="text-xs text-blue-950/70 mt-0.5 leading-relaxed max-w-[66ch]">
+                          <h3 className="text-sm font-bold text-[#4C1D95]">{step.title}</h3>
+                          <p className="text-xs text-[#5B21B6]/75 mt-0.5 leading-relaxed max-w-[66ch]">
                             {step.desc}
                           </p>
                         </div>
@@ -805,9 +823,9 @@ export default function App() {
               </section>
 
               {(isAnalyzing || isSynthesizing) && (
-                <div className="glass-panel-dark rounded-2xl p-5 text-white space-y-3">
-                  <div className="flex items-center gap-3 text-sm font-medium">
-                    <RefreshCw className="w-4 h-4 animate-spin text-blue-200 shrink-0" />
+                <div className="glass-panel-prism rounded-2xl p-5 text-[#4C1D95] space-y-3">
+                  <div className="flex items-center gap-3 text-sm font-semibold">
+                    <RefreshCw className="w-4 h-4 animate-spin text-[#C026D3] shrink-0" />
                     <span>
                       {isAnalyzing
                         ? 'Reschedule with Tuhin is scrutinizing uploaded documents and extracting structured tables...'
@@ -923,17 +941,17 @@ export default function App() {
         </main>
       </div>
 
-      {/* Persistent Floating Developer Profile Panel */}
+      {/* Persistent Light Floating Developer Profile Panel */}
       <FloatingDeveloperPanel photoSrc={developerPhoto} variant="light" />
 
-      {/* Inline Confirm Reset Modal */}
+      {/* Inline Confirm Reset Modal (Light Frosted Backdrop) */}
       {confirmResetOpen && (
-        <div className="fixed inset-0 z-50 bg-[#090E29]/65 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="glass-card rounded-2xl max-w-md w-full p-6 space-y-4 animate-fade-in-up">
-            <h3 className="font-display text-lg font-bold text-[#1E3A8A]">
+        <div className="fixed inset-0 z-50 modal-backdrop-light flex items-center justify-center p-4">
+          <div className="glass-card rounded-2xl max-w-md w-full p-6 space-y-4 animate-fade-in-up border border-fuchsia-300/60">
+            <h3 className="font-display text-lg font-bold text-[#B91C1C]">
               Start a New Rescheduling Case?
             </h3>
-            <p className="text-sm text-blue-950/75 leading-relaxed">
+            <p className="text-sm text-[#4C1D95]/85 leading-relaxed">
               This clears the current working memo and uploaded file list from this browser session.
               Export your .docx or JSON backup first if you need to keep this draft.
             </p>

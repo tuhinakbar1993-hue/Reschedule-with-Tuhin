@@ -35,13 +35,13 @@ export const AnalysisDashboard: React.FC<AnalysisDashboardProps> = ({
   if (documents.length === 0) {
     return (
       <div className="glass-card rounded-2xl p-12 text-center animate-fade-in-up">
-        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-600 via-purple-600 to-red-600 text-white flex items-center justify-center mx-auto mb-4 shadow-lg">
+        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#0284C7] via-[#7C3AED] to-[#C026D3] text-white flex items-center justify-center mx-auto mb-4 shadow-md shadow-purple-300/50">
           <FileSearch className="w-7 h-7" />
         </div>
-        <h2 className="font-display text-xl font-bold text-[#1E3A8A]">
+        <h2 className="font-display text-xl font-bold text-[#4C1D95]">
           No Documents Uploaded Yet
         </h2>
-        <p className="text-sm text-blue-950/75 mt-1.5 max-w-md mx-auto">
+        <p className="text-sm text-[#5B21B6]/80 mt-1.5 max-w-md mx-auto">
           Upload customer outstanding reports, performance reports, CIB reports, valuation reports,
           financials, branch proposals, or other supporting documents to begin scrutiny.
         </p>
@@ -61,10 +61,10 @@ export const AnalysisDashboard: React.FC<AnalysisDashboardProps> = ({
     <div className="space-y-6 pb-20 animate-fade-in-up">
       <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl md:text-3xl font-bold bg-gradient-to-r from-[#1E3A8A] via-[#6D28D9] to-[#DC2626] bg-clip-text text-transparent tracking-tight">
+          <h1 className="font-display text-2xl md:text-3xl font-bold bg-gradient-to-r from-[#0284C7] via-[#7C3AED] to-[#C026D3] bg-clip-text text-transparent tracking-tight">
             AI Document Scrutiny &amp; Analysis
           </h1>
-          <p className="text-sm text-blue-950/75 mt-1">
+          <p className="text-sm text-[#4C1D95]/80 mt-1">
             Review AI-detected document categories (including Other Supporting Documents), extracted
             account records, multi-section relevance, and unreadable items before synthesis.
           </p>
@@ -100,14 +100,14 @@ export const AnalysisDashboard: React.FC<AnalysisDashboardProps> = ({
       </div>
 
       {(isAnalyzing || isSynthesizing) && (
-        <div className="glass-card rounded-2xl p-4 space-y-2">
-          <div className="flex items-center justify-between text-xs font-semibold text-[#1E3A8A]">
+        <div className="glass-panel-prism rounded-2xl p-4 space-y-2">
+          <div className="flex items-center justify-between text-xs font-semibold text-[#4C1D95]">
             <span>
               {isAnalyzing
                 ? 'Scrutinizing uploaded documents and extracting structured tables...'
                 : 'Cross-referencing all documents and building memo sections...'}
             </span>
-            <span className="text-purple-700">In progress</span>
+            <span className="text-[#C026D3]">In progress</span>
           </div>
           <div className="progress-track">
             <div className="progress-fill w-4/5" />
@@ -156,21 +156,21 @@ export const AnalysisDashboard: React.FC<AnalysisDashboardProps> = ({
               key={doc.id}
               className="glass-card rounded-2xl p-5 space-y-4"
             >
-              <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 border-b border-purple-100 pb-4">
+              <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 border-b border-fuchsia-200/60 pb-4">
                 <div className="min-w-0 space-y-1">
-                  <h3 className="font-display text-base font-bold text-[#1E3A8A] break-all">
+                  <h3 className="font-display text-base font-bold text-[#4C1D95] break-all">
                     {doc.name}
                   </h3>
-                  <p className="text-xs text-blue-950/70 flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <p className="text-xs text-[#5B21B6]/75 flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span>
                       Status:{' '}
                       <strong
                         className={
                           doc.status === 'analyzed'
-                            ? 'text-blue-700'
+                            ? 'text-[#15803D]'
                             : doc.status === 'error'
-                              ? 'text-red-700'
-                              : 'text-purple-700'
+                              ? 'text-[#DC2626]'
+                              : 'text-[#0284C7]'
                         }
                       >
                         {doc.status === 'analyzed'
@@ -219,7 +219,7 @@ export const AnalysisDashboard: React.FC<AnalysisDashboardProps> = ({
                     className={`px-3 py-2 rounded-xl border text-xs font-semibold bg-white/90 cursor-pointer ${
                       needsConfirm
                         ? 'border-red-400 text-red-900 bg-red-50'
-                        : 'border-purple-300 text-[#1E3A8A]'
+                        : 'border-purple-300 text-[#4C1D95]'
                     }`}
                   >
                     {DOCUMENT_CATEGORIES.map((c) => (
@@ -254,7 +254,7 @@ export const AnalysisDashboard: React.FC<AnalysisDashboardProps> = ({
               )}
 
               {doc.summary && (
-                <p className="text-sm text-blue-950/85 leading-relaxed">{doc.summary}</p>
+                <p className="text-sm text-[#3B0764]/85 leading-relaxed">{doc.summary}</p>
               )}
 
               {doc.multiSectionRelevance && doc.multiSectionRelevance.length > 0 && (
@@ -268,13 +268,13 @@ export const AnalysisDashboard: React.FC<AnalysisDashboardProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1 text-xs">
                   <div>
                     <span className="text-purple-700/75 block">Identified Customer</span>
-                    <span className="font-semibold text-[#1E3A8A]">
+                    <span className="font-semibold text-[#4C1D95]">
                       {doc.customerName || 'Not identified'}
                     </span>
                   </div>
                   <div>
                     <span className="text-purple-700/75 block">Account Number(s)</span>
-                    <span className="font-mono font-semibold text-[#1E3A8A]">
+                    <span className="font-mono font-semibold text-[#4C1D95]">
                       {doc.accountNumbers && doc.accountNumbers.length > 0
                         ? doc.accountNumbers.join(', ')
                         : 'Not identified'}
@@ -282,7 +282,7 @@ export const AnalysisDashboard: React.FC<AnalysisDashboardProps> = ({
                   </div>
                   <div>
                     <span className="text-purple-700/75 block">Branch</span>
-                    <span className="font-semibold text-[#1E3A8A]">
+                    <span className="font-semibold text-[#4C1D95]">
                       {doc.branchName || 'Not identified'}
                     </span>
                   </div>
@@ -292,7 +292,7 @@ export const AnalysisDashboard: React.FC<AnalysisDashboardProps> = ({
               {doc.keyFinancialFindings && doc.keyFinancialFindings.length > 0 && (
                 <div className="overflow-x-auto border border-purple-200/70 rounded-xl bg-white/75">
                   <table className="w-full text-xs">
-                    <thead className="bg-gradient-to-r from-blue-50 via-purple-50 to-red-50 text-[#1E3A8A] border-b border-purple-200/70">
+                    <thead className="bg-gradient-to-r from-sky-50 via-purple-50 to-fuchsia-50 text-[#4C1D95] border-b border-purple-200/70">
                       <tr>
                         <th className="text-left px-3 py-2 font-semibold">Extracted Item</th>
                         <th className="text-right px-3 py-2 font-semibold">Value (Raw)</th>
@@ -304,12 +304,12 @@ export const AnalysisDashboard: React.FC<AnalysisDashboardProps> = ({
                     <tbody className="divide-y divide-purple-100/70">
                       {doc.keyFinancialFindings.map((f, idx) => (
                         <tr key={idx}>
-                          <td className="px-3 py-2 font-medium text-[#131B3A]">{f.label}</td>
-                          <td className="px-3 py-2 text-right font-mono tabular-nums text-blue-900">
+                          <td className="px-3 py-2 font-medium text-[#3B0764]">{f.label}</td>
+                          <td className="px-3 py-2 text-right font-mono tabular-nums text-[#0369A1]">
                             {f.value}
                           </td>
                           <td className="px-3 py-2 text-purple-900/80">{f.sourceField || '—'}</td>
-                          <td className="px-3 py-2 text-blue-950/75">{f.totalType || '—'}</td>
+                          <td className="px-3 py-2 text-[#5B21B6]/80">{f.totalType || '—'}</td>
                           <td className="px-3 py-2 text-purple-700/75">{f.pageRef || '—'}</td>
                         </tr>
                       ))}

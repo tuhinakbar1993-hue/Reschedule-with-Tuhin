@@ -56,20 +56,20 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
   const valTotals = getValuationTotals(memo);
 
   const inputCls =
-    'w-full px-2.5 py-1.5 rounded-lg border border-purple-200/80 bg-white/85 text-sm text-[#131B3A] focus:outline-none focus:border-[#7C3AED] focus:ring-2 focus:ring-purple-500/20 transition-colors';
+    'w-full px-2.5 py-1.5 rounded-lg border border-fuchsia-200/80 bg-white/90 text-sm text-[#3B0764] focus:outline-none focus:border-[#0284C7] focus:ring-2 focus:ring-fuchsia-400/20 transition-colors';
   const numCls = `${inputCls} text-right font-mono tabular-nums`;
-  const labelCls = 'block text-xs font-medium text-blue-950/75 mb-1';
+  const labelCls = 'block text-xs font-medium text-[#5B21B6]/80 mb-1';
 
   return (
     <div className="space-y-6 pb-24 animate-fade-in-up">
       <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl md:text-3xl font-bold bg-gradient-to-r from-[#1E3A8A] via-[#6D28D9] to-[#DC2626] bg-clip-text text-transparent tracking-tight">
+          <h1 className="font-display text-2xl md:text-3xl font-bold bg-gradient-to-r from-[#0284C7] via-[#7C3AED] to-[#C026D3] bg-clip-text text-transparent tracking-tight">
             Rescheduling Particulars Editor
           </h1>
-          <p className="text-sm text-blue-950/70 mt-1">
+          <p className="text-sm text-[#4C1D95]/80 mt-1">
             Review and adjust extracted values before export. All monetary figures are in{' '}
-            <strong className="text-[#1E3A8A]">Million BDT (up to 4 decimal places)</strong>.
+            <strong className="text-[#0369A1]">Million BDT (up to 4 decimal places)</strong>.
           </p>
         </div>
 
@@ -77,9 +77,9 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
           <button
             type="button"
             onClick={onRecalculate}
-            className="crystal-btn crystal-btn-ghost px-3.5 py-2 text-xs"
+            className="crystal-btn crystal-btn-green px-3.5 py-2 text-xs"
           >
-            <Calculator className="w-3.5 h-3.5 text-purple-700" />
+            <Calculator className="w-3.5 h-3.5" />
             <span>Recalculate Totals</span>
           </button>
           <button
@@ -101,8 +101,8 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
             onClick={() => setActiveTab(tab.id)}
             className={`px-3 py-2 rounded-xl text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
               activeTab === tab.id
-                ? 'bg-gradient-to-r from-[#2563EB] via-[#7C3AED] to-[#DC2626] text-white shadow-md'
-                : 'text-blue-950/75 hover:bg-purple-100/70 hover:text-[#1E3A8A]'
+                ? 'bg-gradient-to-r from-[#0284C7] via-[#7C3AED] to-[#C026D3] text-white shadow-md shadow-purple-300/40'
+                : 'text-[#5B21B6]/80 hover:bg-fuchsia-100/70 hover:text-[#0369A1]'
             }`}
           >
             {tab.label}
@@ -115,13 +115,13 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
         <div className="space-y-6">
           <section className="glass-card rounded-2xl p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-purple-200/50 pb-3">
-              <h2 className="text-sm font-semibold text-[#1E3A8A]">
+              <h2 className="text-sm font-semibold text-[#4C1D95]">
                 Memo Header &amp; Subject Identification
               </h2>
               <button
                 type="button"
                 onClick={() => toggleLock('header')}
-                className="inline-flex items-center gap-1 text-xs text-slate-600 hover:text-[#1E3A8A] cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs text-[#6D28D9] hover:text-[#4C1D95] cursor-pointer"
               >
                 {isLocked('header') ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
                 <span>{isLocked('header') ? 'Locked' : 'Lock section'}</span>
@@ -223,10 +223,10 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
           <section className="glass-card rounded-2xl p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-purple-200/50 pb-3">
               <div>
-                <h2 className="text-sm font-semibold text-[#1E3A8A]">
+                <h2 className="text-sm font-semibold text-[#4C1D95]">
                   Main Rescheduling Liability Table (Exact Mapping · Million BDT)
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs text-[#6D28D9]/80 mt-0.5">
                   Grand Total for Princ Out, Charge, Profit Out, Compensation, Unapplied Pro &amp;
                   NET Out. Product Total for Recovery Amt.
                 </p>
@@ -234,7 +234,7 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
               <button
                 type="button"
                 onClick={() => toggleLock('mainTable')}
-                className="inline-flex items-center gap-1 text-xs text-slate-600 hover:text-[#1E3A8A] cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs text-[#6D28D9] hover:text-[#4C1D95] cursor-pointer"
               >
                 {isLocked('mainTable') ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
                 <span>{isLocked('mainTable') ? 'Locked' : 'Lock section'}</span>
@@ -278,7 +278,7 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
 
             <div className="overflow-x-auto border border-purple-200/70 rounded-xl">
               <table className="w-full text-xs">
-                <thead className="bg-gradient-to-r from-blue-50/90 via-purple-50/80 to-red-50/60 border-b border-purple-200/70 text-[#1E3A8A]">
+                <thead className="bg-gradient-to-r from-sky-50/90 via-fuchsia-50/85 to-green-50/80 border-b border-purple-200/70 text-[#4C1D95]">
                   <tr>
                     <th className="text-left px-3 py-2 font-semibold">Particulars</th>
                     <th className="text-left px-3 py-2 font-semibold">Source Column Rule</th>
@@ -298,9 +298,9 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
                     { label: 'Repayment till date', rule: 'Product Total: Recovery Amt.', osKey: 'repaymentTillDateOS' as const, rsdKey: null },
                     { label: 'Grand-Total', rule: 'Grand Total: NET Out', osKey: 'grandTotalOS' as const, rsdKey: 'grandTotalRsd' as const, bold: true },
                   ].map((row) => (
-                    <tr key={row.label} className={row.bold ? 'bg-purple-50/60 font-semibold text-[#1E3A8A]' : ''}>
-                      <td className="px-3 py-2 text-[#111E32]">{row.label}</td>
-                      <td className="px-3 py-2 text-slate-500">{row.rule}</td>
+                    <tr key={row.label} className={row.bold ? 'bg-fuchsia-50/60 font-semibold text-[#4C1D95]' : ''}>
+                      <td className="px-3 py-2 text-[#3B0764]">{row.label}</td>
+                      <td className="px-3 py-2 text-[#6D28D9]/80">{row.rule}</td>
                       <td className="px-3 py-1.5">
                         {row.osKey ? (
                           <input
@@ -315,7 +315,7 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
                             }
                           />
                         ) : (
-                          <span className="block text-right text-slate-400 pr-2">—</span>
+                          <span className="block text-right text-purple-400 pr-2">—</span>
                         )}
                       </td>
                       <td className="px-3 py-1.5">
@@ -332,7 +332,7 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
                             }
                           />
                         ) : (
-                          <span className="block text-right text-slate-400 pr-2">—</span>
+                          <span className="block text-right text-purple-400 pr-2">—</span>
                         )}
                       </td>
                     </tr>
@@ -391,7 +391,7 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
                 />
               </div>
               <div className="md:col-span-2 flex items-end pb-1">
-                <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-xs text-[#4C1D95] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={memo.downPayment.isBalanceOnlyNotDeposited}
@@ -411,7 +411,7 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
           {/* Liability Positions (Page 2 Section 4) */}
           <section className="glass-card rounded-2xl p-5 space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[#1E3A8A]">
+              <h2 className="text-sm font-semibold text-[#4C1D95]">
                 4. Liability Position (Client &amp; Sister Concerns)
               </h2>
               <button
@@ -425,14 +425,14 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
                     ],
                   }))
                 }
-                className="crystal-btn crystal-btn-blue px-3 py-1.5 text-xs"
+                className="crystal-btn crystal-btn-sky px-3 py-1.5 text-xs"
               >
                 <Plus className="w-3.5 h-3.5" /> Add Row
               </button>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
-                <thead className="bg-gradient-to-r from-blue-50/90 via-purple-50/80 to-red-50/60 border-y border-purple-200/70 text-[#1E3A8A]">
+                <thead className="bg-gradient-to-r from-sky-50/90 via-fuchsia-50/85 to-green-50/80 border-y border-purple-200/70 text-[#4C1D95]">
                   <tr>
                     <th className="px-2 py-2 text-left">Concern</th>
                     <th className="px-2 py-2 text-left">Mode</th>
@@ -462,11 +462,11 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
                       <td className="p-1"><input className={numCls} value={row.overdue} onChange={(e) => onChange((p) => { const next = [...p.liabilityPositions]; next[idx] = { ...next[idx], overdue: e.target.value }; return { ...p, liabilityPositions: next }; })} /></td>
                       <td className="p-1"><input className={numCls} value={row.recovery} onChange={(e) => onChange((p) => { const next = [...p.liabilityPositions]; next[idx] = { ...next[idx], recovery: e.target.value }; return { ...p, liabilityPositions: next }; })} /></td>
                       <td className="p-1 text-center">
-                        <button type="button" onClick={() => onChange((p) => ({ ...p, liabilityPositions: p.liabilityPositions.filter((_, i) => i !== idx) }))} className="text-slate-400 hover:text-red-700 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
+                        <button type="button" onClick={() => onChange((p) => ({ ...p, liabilityPositions: p.liabilityPositions.filter((_, i) => i !== idx) }))} className="text-purple-400 hover:text-red-700 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
                       </td>
                     </tr>
                   ))}
-                  <tr className="bg-purple-50/60 font-semibold text-[#1E3A8A]">
+                  <tr className="bg-fuchsia-50/60 font-semibold text-[#4C1D95]">
                     <td colSpan={3} className="px-2 py-2">Total (Calculated)</td>
                     <td className="px-2 py-2 text-right font-mono tabular-nums">{liabTotals.total.limit || '—'}</td>
                     <td className="px-2 py-2 text-right font-mono tabular-nums">{liabTotals.total.outstanding || '—'}</td>
@@ -486,7 +486,7 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
       {activeTab === 'security' && (
         <div className="space-y-6">
           <section className="glass-card rounded-2xl p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-[#1E3A8A]">
+            <h2 className="text-sm font-semibold text-[#4C1D95]">
               8. Primary Security (Million BDT)
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -495,12 +495,12 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
               <div><label className={labelCls}>b) Hypothecation of Machinery</label><input className={numCls} value={memo.primarySecurity.machineryValue} onChange={(e) => onChange((p) => ({ ...p, primarySecurity: { ...p.primarySecurity, machineryValue: e.target.value } }))} /></div>
               <div><label className={labelCls}>c) Assignment of Bills against Work Order</label><input className={numCls} value={memo.primarySecurity.assignmentBillsValue} onChange={(e) => onChange((p) => ({ ...p, primarySecurity: { ...p.primarySecurity, assignmentBillsValue: e.target.value } }))} /></div>
               <div><label className={labelCls}>d) Margin held against LC &amp; BG</label><input className={numCls} value={memo.primarySecurity.marginValue} onChange={(e) => onChange((p) => ({ ...p, primarySecurity: { ...p.primarySecurity, marginValue: e.target.value } }))} /></div>
-              <div><label className={labelCls}>Total Primary Security (Calculated)</label><input className={`${numCls} bg-purple-50/60 font-semibold text-[#1E3A8A]`} readOnly value={memo.primarySecurity.totalPrimarySecurity} /></div>
+              <div><label className={labelCls}>Total Primary Security (Calculated)</label><input className={`${numCls} bg-fuchsia-50/60 font-semibold text-[#4C1D95]`} readOnly value={memo.primarySecurity.totalPrimarySecurity} /></div>
             </div>
           </section>
 
           <section className="glass-card rounded-2xl p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-[#1E3A8A]">Collateral Property Schedules</h2>
+            <h2 className="text-sm font-semibold text-[#4C1D95]">Collateral Property Schedules</h2>
             <div className="space-y-3">
               {memo.collateralSchedules.map((sch, idx) => (
                 <div key={sch.label}>
@@ -524,14 +524,14 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
 
           <section className="glass-card rounded-2xl p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-[#1E3A8A]">
+              <h2 className="text-sm font-semibold text-[#4C1D95]">
                 Valuation Comparison Table (Lowest Security Value Coverage:{' '}
                 <span className="font-mono text-[#6D28D9]">{memo.valuationMeta.coveragePct || '—'}%</span>)
               </h2>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-[11px]">
-                <thead className="bg-gradient-to-r from-blue-50/90 via-purple-50/80 to-red-50/60 border-y border-purple-200/70 text-[#1E3A8A]">
+                <thead className="bg-gradient-to-r from-sky-50/90 via-fuchsia-50/85 to-green-50/80 border-y border-purple-200/70 text-[#4C1D95]">
                   <tr>
                     <th className="px-2 py-2 text-left">Schedule</th>
                     <th className="px-1 py-2 text-center" colSpan={2}>Orig Branch</th>
@@ -540,7 +540,7 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
                     <th className="px-1 py-2 text-center" colSpan={2}>Pres Surveyor</th>
                     <th className="px-1 py-2 text-center" colSpan={2}>Pres AV Cell</th>
                   </tr>
-                  <tr className="text-[10px] text-blue-950/60 border-b border-purple-200/70">
+                  <tr className="text-[10px] text-[#5B21B6]/75 border-b border-purple-200/70">
                     <th />
                     <th className="text-right px-1">MV</th><th className="text-right px-1">FSV</th>
                     <th className="text-right px-1">MV</th><th className="text-right px-1">FSV</th>
@@ -578,7 +578,7 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
                       ))}
                     </tr>
                   ))}
-                  <tr className="bg-purple-50/60 font-semibold text-[#1E3A8A] font-mono tabular-nums">
+                  <tr className="bg-fuchsia-50/60 font-semibold text-[#4C1D95] font-mono tabular-nums">
                     <td className="px-2 py-2 font-sans">Grand Total</td>
                     <td className="px-1 text-right">{valTotals.origBranchMV || '—'}</td>
                     <td className="px-1 text-right">{valTotals.origBranchFSV || '—'}</td>
@@ -595,7 +595,7 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
               </table>
             </div>
             {memo.valuationMeta.coverageBasisNote && (
-              <p className="text-xs text-slate-600">
+              <p className="text-xs text-[#5B21B6]/85">
                 Basis: <span className="font-mono">{memo.valuationMeta.coverageBasisNote}</span>
               </p>
             )}
@@ -658,14 +658,14 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
           </section>
 
           <section className="glass-card rounded-2xl p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-[#1E3A8A]">
+            <h2 className="text-sm font-semibold text-[#4C1D95]">
               11. Projected Installment (EMI) Calculation (Million BDT)
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
               <div><label className={labelCls}>Existing Monthly EMI</label><input className={numCls} value={memo.projectedFinancials.existingMonthlyEmi} onChange={(e) => onChange((p) => ({ ...p, projectedFinancials: { ...p.projectedFinancials, existingMonthlyEmi: e.target.value } }))} /></div>
               <div><label className={labelCls}>Proposed Monthly EMI</label><input className={numCls} value={memo.projectedFinancials.proposedMonthlyEmi} onChange={(e) => onChange((p) => ({ ...p, projectedFinancials: { ...p.projectedFinancials, proposedMonthlyEmi: e.target.value } }))} /></div>
-              <div><label className={labelCls}>Total Monthly EMI (Auto)</label><input className={`${numCls} bg-purple-50/60 font-semibold text-[#1E3A8A]`} readOnly value={memo.projectedFinancials.totalMonthlyEmi} /></div>
-              <div><label className={labelCls}>Total Annual Installment × 12</label><input className={`${numCls} bg-purple-50/60 font-semibold text-[#1E3A8A]`} readOnly value={memo.projectedFinancials.totalAnnualInstallment} /></div>
+              <div><label className={labelCls}>Total Monthly EMI (Auto)</label><input className={`${numCls} bg-fuchsia-50/60 font-semibold text-[#4C1D95]`} readOnly value={memo.projectedFinancials.totalMonthlyEmi} /></div>
+              <div><label className={labelCls}>Total Annual Installment × 12</label><input className={`${numCls} bg-fuchsia-50/60 font-semibold text-[#4C1D95]`} readOnly value={memo.projectedFinancials.totalAnnualInstallment} /></div>
             </div>
           </section>
         </div>
@@ -675,7 +675,7 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
       {activeTab === 'client' && (
         <div className="space-y-6">
           <section className="glass-card rounded-2xl p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-[#1E3A8A]">
+            <h2 className="text-sm font-semibold text-[#4C1D95]">
               13. Brief Particulars of the Client (a – z)
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -727,7 +727,7 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
 
           <section className="glass-card rounded-2xl p-5 space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[#1E3A8A]">Proprietor / Partner / Directors</h2>
+              <h2 className="text-sm font-semibold text-[#4C1D95]">Proprietor / Partner / Directors</h2>
               <button
                 type="button"
                 onClick={() =>
@@ -739,17 +739,17 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
                     ],
                   }))
                 }
-                className="crystal-btn crystal-btn-blue px-3 py-1.5 text-xs"
+                className="crystal-btn crystal-btn-sky px-3 py-1.5 text-xs"
               >
                 <Plus className="w-3.5 h-3.5" /> Add Director
               </button>
             </div>
             {memo.directors.length === 0 ? (
-              <p className="text-xs text-slate-500">No director rows added yet.</p>
+              <p className="text-xs text-[#6D28D9]/80">No director rows added yet.</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
-                  <thead className="bg-gradient-to-r from-blue-50/90 via-purple-50/80 to-red-50/60 border-y border-purple-200/70 text-[#1E3A8A]">
+                  <thead className="bg-gradient-to-r from-sky-50/90 via-fuchsia-50/85 to-green-50/80 border-y border-purple-200/70 text-[#4C1D95]">
                     <tr>
                       <th className="px-2 py-2 text-left">Name</th>
                       <th className="px-2 py-2 text-center">Age</th>
@@ -780,7 +780,7 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
                           </td>
                         ))}
                         <td className="p-1">
-                          <button type="button" onClick={() => onChange((p) => ({ ...p, directors: p.directors.filter((_, i) => i !== idx) }))} className="text-slate-400 hover:text-red-700 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
+                          <button type="button" onClick={() => onChange((p) => ({ ...p, directors: p.directors.filter((_, i) => i !== idx) }))} className="text-purple-400 hover:text-red-700 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
                         </td>
                       </tr>
                     ))}
@@ -797,9 +797,9 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
         <div className="space-y-6">
           <section className="glass-card rounded-2xl p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-sm font-semibold text-[#1E3A8A]">5. CIB Status (Million BDT)</h2>
+              <h2 className="text-sm font-semibold text-[#4C1D95]">5. CIB Status (Million BDT)</h2>
               <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-600">Report Date:</span>
+                <span className="text-xs text-[#5B21B6]">Report Date:</span>
                 <input
                   className="px-2.5 py-1.5 rounded-lg border border-purple-200/80 bg-white/85 text-xs w-40 focus:outline-none focus:border-[#7C3AED]"
                   value={memo.cib.reportDate}
@@ -809,7 +809,7 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
-                <thead className="bg-gradient-to-r from-blue-50/90 via-purple-50/80 to-red-50/60 border-y border-purple-200/70 text-[#1E3A8A]">
+                <thead className="bg-gradient-to-r from-sky-50/90 via-fuchsia-50/85 to-green-50/80 border-y border-purple-200/70 text-[#4C1D95]">
                   <tr>
                     <th className="px-2 py-2 text-left">Status</th>
                     <th className="px-2 py-2 text-right">SIB Borrower</th>
@@ -844,7 +844,7 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
                       ))}
                     </tr>
                   ))}
-                  <tr className="bg-purple-50/60 font-semibold text-[#1E3A8A] font-mono tabular-nums">
+                  <tr className="bg-fuchsia-50/60 font-semibold text-[#4C1D95] font-mono tabular-nums">
                     <td className="px-2 py-2 font-sans">TOTAL (Auto)</td>
                     <td className="px-2 py-2 text-right">{cibTotals.sibBorrower || '—'}</td>
                     <td className="px-2 py-2 text-right">{cibTotals.sibGuarantor || '—'}</td>
@@ -858,7 +858,7 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
 
           <section className="glass-card rounded-2xl p-5 grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="space-y-3">
-              <h2 className="text-sm font-semibold text-[#1E3A8A]">14. Credit Rating</h2>
+              <h2 className="text-sm font-semibold text-[#4C1D95]">14. Credit Rating</h2>
               <div className="grid grid-cols-2 gap-3">
                 <div><label className={labelCls}>Rated By</label><input className={inputCls} value={memo.creditRating.ratedBy} onChange={(e) => onChange((p) => ({ ...p, creditRating: { ...p.creditRating, ratedBy: e.target.value } }))} /></div>
                 <div><label className={labelCls}>Date</label><input className={inputCls} value={memo.creditRating.dateOfRating} onChange={(e) => onChange((p) => ({ ...p, creditRating: { ...p.creditRating, dateOfRating: e.target.value } }))} /></div>
@@ -870,7 +870,7 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
             </div>
 
             <div className="space-y-3">
-              <h2 className="text-sm font-semibold text-[#1E3A8A]">15. IIRR</h2>
+              <h2 className="text-sm font-semibold text-[#4C1D95]">15. IIRR</h2>
               <div className="grid grid-cols-2 gap-3">
                 <div><label className={labelCls}>Quantitative Score</label><input className={inputCls} value={memo.iirr.quantitativeScore} onChange={(e) => onChange((p) => ({ ...p, iirr: { ...p.iirr, quantitativeScore: e.target.value } }))} /></div>
                 <div><label className={labelCls}>Qualitative Score</label><input className={inputCls} value={memo.iirr.qualitativeScore} onChange={(e) => onChange((p) => ({ ...p, iirr: { ...p.iirr, qualitativeScore: e.target.value } }))} /></div>
@@ -899,7 +899,7 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
           ] as Array<[keyof typeof memo.narratives, string]>).map(([key, title]) => (
             <section key={key} className="glass-card rounded-2xl p-5 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-[#1E3A8A]">{title}</h3>
+                <h3 className="text-sm font-semibold text-[#4C1D95]">{title}</h3>
                 <button
                   type="button"
                   onClick={() => onRegenerateSection(key, title)}
@@ -930,7 +930,7 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
       {activeTab === 'terms' && (
         <div className="space-y-6">
           <section className="glass-card rounded-2xl p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-[#1E3A8A]">
+            <h2 className="text-sm font-semibold text-[#4C1D95]">
               23. Particulars of the Facility &amp; 24. Special Terms Rate
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -943,7 +943,7 @@ export const ParticularsEditor: React.FC<ParticularsEditorProps> = ({
           </section>
 
           <section className="glass-card rounded-2xl p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-[#1E3A8A]">
+            <h2 className="text-sm font-semibold text-[#4C1D95]">
               Page 8 Final Signatories &amp; Unit Label
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
