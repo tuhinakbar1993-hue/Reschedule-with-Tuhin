@@ -35,13 +35,13 @@ export const AnalysisDashboard: React.FC<AnalysisDashboardProps> = ({
   if (documents.length === 0) {
     return (
       <div className="glass-card rounded-2xl p-12 text-center animate-fade-in-up">
-        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#0284C7] via-[#7C3AED] to-[#C026D3] text-white flex items-center justify-center mx-auto mb-4 shadow-md shadow-purple-300/50">
+        <div className="w-14 h-14 rounded-2xl th-icon-badge flex items-center justify-center mx-auto mb-4 shadow-md ">
           <FileSearch className="w-7 h-7" />
         </div>
-        <h2 className="font-display text-xl font-bold text-[#4C1D95]">
+        <h2 className="font-display text-xl font-bold th-ink">
           No Documents Uploaded Yet
         </h2>
-        <p className="text-sm text-[#5B21B6]/80 mt-1.5 max-w-md mx-auto">
+        <p className="text-sm th-ink-muted mt-1.5 max-w-md mx-auto">
           Upload customer outstanding reports, performance reports, CIB reports, valuation reports,
           financials, branch proposals, or other supporting documents to begin scrutiny.
         </p>
@@ -61,10 +61,10 @@ export const AnalysisDashboard: React.FC<AnalysisDashboardProps> = ({
     <div className="space-y-6 pb-20 animate-fade-in-up">
       <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl md:text-3xl font-bold bg-gradient-to-r from-[#0284C7] via-[#7C3AED] to-[#C026D3] bg-clip-text text-transparent tracking-tight">
+          <h1 className="font-display text-2xl md:text-3xl font-bold th-heading-grad tracking-tight">
             AI Document Scrutiny &amp; Analysis
           </h1>
-          <p className="text-sm text-[#4C1D95]/80 mt-1">
+          <p className="text-sm th-ink-muted mt-1">
             Review AI-detected document categories (including Other Supporting Documents), extracted
             account records, multi-section relevance, and unreadable items before synthesis.
           </p>
@@ -100,14 +100,14 @@ export const AnalysisDashboard: React.FC<AnalysisDashboardProps> = ({
       </div>
 
       {(isAnalyzing || isSynthesizing) && (
-        <div className="glass-panel-prism rounded-2xl p-4 space-y-2">
-          <div className="flex items-center justify-between text-xs font-semibold text-[#4C1D95]">
+        <div className="glass-panel-palette rounded-2xl p-4 space-y-2">
+          <div className="flex items-center justify-between text-xs font-semibold th-ink">
             <span>
               {isAnalyzing
                 ? 'Scrutinizing uploaded documents and extracting structured tables...'
                 : 'Cross-referencing all documents and building memo sections...'}
             </span>
-            <span className="text-[#C026D3]">In progress</span>
+            <span className="th-ink-accent">In progress</span>
           </div>
           <div className="progress-track">
             <div className="progress-fill w-4/5" />
@@ -116,16 +116,16 @@ export const AnalysisDashboard: React.FC<AnalysisDashboardProps> = ({
       )}
 
       {analysisError && (
-        <div className="p-4 rounded-xl border border-red-300 bg-red-50/95 text-red-900 text-sm flex items-start gap-2.5">
-          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-red-600" />
+        <div className="p-4 rounded-xl border th-notice-err text-sm flex items-start gap-2.5">
+          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 th-ink-accent" />
           <span>{analysisError}</span>
         </div>
       )}
 
       {discrepancies.filter((d) => !d.resolved).length > 0 && (
-        <div className="p-4 rounded-xl border border-red-300 bg-gradient-to-r from-red-50/90 to-purple-50/80 text-red-950 text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="p-4 rounded-xl border th-notice-warn text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-2.5">
-            <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-red-600" />
+            <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 th-ink-accent" />
             <span>
               <strong>{discrepancies.filter((d) => !d.resolved).length} discrepancy item(s)</strong>{' '}
               identified across uploaded documents. Review both values and sources before final
@@ -135,7 +135,7 @@ export const AnalysisDashboard: React.FC<AnalysisDashboardProps> = ({
           <button
             type="button"
             onClick={onGoToExtracted}
-            className="text-xs font-bold text-red-700 underline whitespace-nowrap cursor-pointer"
+            className="text-xs font-bold th-ink-muted underline whitespace-nowrap cursor-pointer"
           >
             Inspect Discrepancies
           </button>
@@ -156,21 +156,21 @@ export const AnalysisDashboard: React.FC<AnalysisDashboardProps> = ({
               key={doc.id}
               className="glass-card rounded-2xl p-5 space-y-4"
             >
-              <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 border-b border-fuchsia-200/60 pb-4">
+              <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 border-b th-border pb-4">
                 <div className="min-w-0 space-y-1">
-                  <h3 className="font-display text-base font-bold text-[#4C1D95] break-all">
+                  <h3 className="font-display text-base font-bold th-ink break-all">
                     {doc.name}
                   </h3>
-                  <p className="text-xs text-[#5B21B6]/75 flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <p className="text-xs th-ink-muted flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span>
                       Status:{' '}
                       <strong
                         className={
                           doc.status === 'analyzed'
-                            ? 'text-[#15803D]'
+                            ? 'th-ink-secondary'
                             : doc.status === 'error'
-                              ? 'text-[#DC2626]'
-                              : 'text-[#0284C7]'
+                              ? 'th-ink-accent'
+                              : 'th-ink-muted'
                         }
                       >
                         {doc.status === 'analyzed'
@@ -216,10 +216,10 @@ export const AnalysisDashboard: React.FC<AnalysisDashboardProps> = ({
                     onChange={(e) =>
                       onConfirmCategory(doc.id, e.target.value as DocumentCategory)
                     }
-                    className={`px-3 py-2 rounded-xl border text-xs font-semibold bg-white/90 cursor-pointer ${
+                    className={`px-3 py-2 rounded-xl border text-xs font-semibold cursor-pointer ${
                       needsConfirm
-                        ? 'border-red-400 text-red-900 bg-red-50'
-                        : 'border-purple-300 text-[#4C1D95]'
+                        ? 'th-notice-err'
+                        : 'th-border-strong th-ink th-surface-strong'
                     }`}
                   >
                     {DOCUMENT_CATEGORIES.map((c) => (
@@ -247,19 +247,19 @@ export const AnalysisDashboard: React.FC<AnalysisDashboardProps> = ({
               </div>
 
               {needsConfirm && doc.status === 'analyzed' && (
-                <div className="text-xs text-red-900 bg-red-50/90 border border-red-200 rounded-xl px-3 py-2 flex items-center gap-2">
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-red-600" />
+                <div className="text-xs th-ink th-notice-err border rounded-xl px-3 py-2 flex items-center gap-2">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 th-ink-accent" />
                   <span>Please confirm the document category in the dropdown above.</span>
                 </div>
               )}
 
               {doc.summary && (
-                <p className="text-sm text-[#3B0764]/85 leading-relaxed">{doc.summary}</p>
+                <p className="text-sm th-ink-muted leading-relaxed">{doc.summary}</p>
               )}
 
               {doc.multiSectionRelevance && doc.multiSectionRelevance.length > 0 && (
-                <div className="text-xs text-purple-900">
-                  <span className="font-semibold">Relevant Memo Sections: </span>
+                <div className="text-xs th-ink-secondary">
+                  <span className="font-semibold th-ink-muted">Relevant Memo Sections: </span>
                   <span>{doc.multiSectionRelevance.join(' · ')}</span>
                 </div>
               )}
@@ -267,22 +267,22 @@ export const AnalysisDashboard: React.FC<AnalysisDashboardProps> = ({
               {(doc.customerName || (doc.accountNumbers && doc.accountNumbers.length > 0) || doc.branchName) && (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1 text-xs">
                   <div>
-                    <span className="text-purple-700/75 block">Identified Customer</span>
-                    <span className="font-semibold text-[#4C1D95]">
+                    <span className="th-ink-muted block font-medium">Identified Customer</span>
+                    <span className="font-semibold th-ink">
                       {doc.customerName || 'Not identified'}
                     </span>
                   </div>
                   <div>
-                    <span className="text-purple-700/75 block">Account Number(s)</span>
-                    <span className="font-mono font-semibold text-[#4C1D95]">
+                    <span className="th-ink-muted block font-medium">Account Number(s)</span>
+                    <span className="font-mono font-semibold th-ink">
                       {doc.accountNumbers && doc.accountNumbers.length > 0
                         ? doc.accountNumbers.join(', ')
                         : 'Not identified'}
                     </span>
                   </div>
                   <div>
-                    <span className="text-purple-700/75 block">Branch</span>
-                    <span className="font-semibold text-[#4C1D95]">
+                    <span className="th-ink-muted block font-medium">Branch</span>
+                    <span className="font-semibold th-ink">
                       {doc.branchName || 'Not identified'}
                     </span>
                   </div>
@@ -290,9 +290,9 @@ export const AnalysisDashboard: React.FC<AnalysisDashboardProps> = ({
               )}
 
               {doc.keyFinancialFindings && doc.keyFinancialFindings.length > 0 && (
-                <div className="overflow-x-auto border border-purple-200/70 rounded-xl bg-white/75">
+                <div className="overflow-x-auto border th-border rounded-xl th-surface-strong">
                   <table className="w-full text-xs">
-                    <thead className="bg-gradient-to-r from-sky-50 via-purple-50 to-fuchsia-50 text-[#4C1D95] border-b border-purple-200/70">
+                    <thead className="th-table-head th-ink border-b th-border">
                       <tr>
                         <th className="text-left px-3 py-2 font-semibold">Extracted Item</th>
                         <th className="text-right px-3 py-2 font-semibold">Value (Raw)</th>
@@ -301,16 +301,16 @@ export const AnalysisDashboard: React.FC<AnalysisDashboardProps> = ({
                         <th className="text-left px-3 py-2 font-semibold">Page</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-purple-100/70">
+                    <tbody className="divide-y th-divide">
                       {doc.keyFinancialFindings.map((f, idx) => (
                         <tr key={idx}>
-                          <td className="px-3 py-2 font-medium text-[#3B0764]">{f.label}</td>
-                          <td className="px-3 py-2 text-right font-mono tabular-nums text-[#0369A1]">
+                          <td className="px-3 py-2 font-medium th-ink">{f.label}</td>
+                          <td className="px-3 py-2 text-right font-mono tabular-nums th-ink-secondary font-semibold">
                             {f.value}
                           </td>
-                          <td className="px-3 py-2 text-purple-900/80">{f.sourceField || '—'}</td>
-                          <td className="px-3 py-2 text-[#5B21B6]/80">{f.totalType || '—'}</td>
-                          <td className="px-3 py-2 text-purple-700/75">{f.pageRef || '—'}</td>
+                          <td className="px-3 py-2 th-ink-muted">{f.sourceField || '—'}</td>
+                          <td className="px-3 py-2 th-ink-muted font-medium">{f.totalType || '—'}</td>
+                          <td className="px-3 py-2 th-ink-muted">{f.pageRef || '—'}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -319,8 +319,8 @@ export const AnalysisDashboard: React.FC<AnalysisDashboardProps> = ({
               )}
 
               {doc.missingOrUnreadable && doc.missingOrUnreadable.length > 0 && (
-                <div className="text-xs text-red-950/85 bg-red-50/70 border border-red-200/80 rounded-xl px-3.5 py-2.5">
-                  <span className="font-semibold text-red-800 block mb-1">
+                <div className="text-xs th-ink th-notice-warn border rounded-xl px-3.5 py-2.5">
+                  <span className="font-semibold th-ink-muted block mb-1">
                     Missing / Unreadable Notes:
                   </span>
                   <ul className="list-disc pl-4 space-y-0.5">

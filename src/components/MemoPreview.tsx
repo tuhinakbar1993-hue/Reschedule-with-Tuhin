@@ -84,14 +84,14 @@ export const MemoPreview: React.FC<MemoPreviewProps> = ({
       {/* Toolbar */}
       <div className="no-print glass-card rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3 sticky top-2 z-20">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex flex-wrap items-center gap-1 p-1 bg-fuchsia-100/60 border border-fuchsia-200/70 rounded-xl">
+          <div className="flex flex-wrap items-center gap-1 p-1 th-surface-tint border th-border rounded-xl">
             <button
               type="button"
               onClick={() => setPageFilter('all')}
               className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                 pageFilter === 'all'
-                  ? 'bg-gradient-to-r from-[#0284C7] via-[#7C3AED] to-[#C026D3] text-white shadow-sm'
-                  : 'text-[#5B21B6] hover:text-[#0369A1]'
+                  ? 'th-nav-active'
+                  : 'th-nav-idle'
               }`}
             >
               All 8 Pages
@@ -103,8 +103,8 @@ export const MemoPreview: React.FC<MemoPreviewProps> = ({
                 onClick={() => setPageFilter(n)}
                 className={`px-2 py-1 rounded-lg text-xs font-semibold tabular-nums transition-all cursor-pointer ${
                   pageFilter === n
-                    ? 'bg-gradient-to-r from-[#0284C7] via-[#7C3AED] to-[#C026D3] text-white shadow-sm'
-                    : 'text-[#5B21B6] hover:text-[#0369A1]'
+                    ? 'th-nav-active'
+                    : 'th-nav-idle'
                 }`}
               >
                 P{n}
@@ -113,14 +113,14 @@ export const MemoPreview: React.FC<MemoPreviewProps> = ({
           </div>
 
           <span
-            className="hidden xl:inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#15803D] px-2"
+            className="hidden xl:inline-flex items-center gap-1.5 text-[11px] font-semibold th-ink-muted px-2"
             title={
               sampleTemplate
                 ? `Active custom export format: ${sampleTemplate.fileName}`
                 : 'Using exact default 8-page Sammilito Islami Bank PLC template'
             }
           >
-            <FileType2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
+            <FileType2 className="w-3.5 h-3.5 th-ink-secondary shrink-0" />
             <span className="truncate max-w-[190px]">
               {sampleTemplate ? `Sample: ${sampleTemplate.fileName}` : 'Default 8-Page Template'}
             </span>
@@ -128,22 +128,22 @@ export const MemoPreview: React.FC<MemoPreviewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="hidden sm:flex items-center gap-1 border border-fuchsia-200/80 bg-white/85 rounded-xl px-2 py-1 text-xs">
+          <div className="hidden sm:flex items-center gap-1 border th-border th-surface-strong rounded-xl px-2 py-1 text-xs">
             <button
               type="button"
               onClick={() => setZoom((z) => Math.max(0.55, Number((z - 0.1).toFixed(2))))}
-              className="p-0.5 text-[#A21CAF] hover:text-[#0369A1] cursor-pointer"
+              className="p-0.5 th-ink-secondary hover:opacity-80 cursor-pointer"
               title="Zoom out"
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
-            <span className="font-mono tabular-nums w-10 text-center text-[#4C1D95] font-semibold">
+            <span className="font-mono tabular-nums w-10 text-center th-ink font-semibold">
               {Math.round(zoom * 100)}%
             </span>
             <button
               type="button"
               onClick={() => setZoom((z) => Math.min(1.15, Number((z + 0.1).toFixed(2))))}
-              className="p-0.5 text-[#A21CAF] hover:text-[#0369A1] cursor-pointer"
+              className="p-0.5 th-ink-secondary hover:opacity-80 cursor-pointer"
               title="Zoom in"
             >
               <ZoomIn className="w-3.5 h-3.5" />
@@ -152,7 +152,7 @@ export const MemoPreview: React.FC<MemoPreviewProps> = ({
           <button
             type="button"
             onClick={onEditParticulars}
-            className="crystal-btn crystal-btn-sky px-3 py-1.5 text-xs"
+            className="crystal-btn crystal-btn-purple px-3 py-1.5 text-xs"
           >
             <Edit3 className="w-3.5 h-3.5" />
             <span>Edit Fields</span>
@@ -160,7 +160,7 @@ export const MemoPreview: React.FC<MemoPreviewProps> = ({
           <button
             type="button"
             onClick={() => window.print()}
-            className="crystal-btn crystal-btn-green px-3 py-1.5 text-xs"
+            className="crystal-btn crystal-btn-burnt px-3 py-1.5 text-xs"
           >
             <Printer className="w-3.5 h-3.5" />
             <span>Print</span>

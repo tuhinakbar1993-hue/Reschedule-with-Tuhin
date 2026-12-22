@@ -16,6 +16,7 @@ import {
   CheckCircle2,
   RefreshCw,
   FileType2,
+  Palette,
 } from 'lucide-react';
 import {
   DOCUMENT_CATEGORIES,
@@ -48,6 +49,8 @@ import { ExtractedLedger } from './components/ExtractedLedger';
 import { ParticularsEditor } from './components/ParticularsEditor';
 import { MemoPreview } from './components/MemoPreview';
 import { ExportPanel } from './components/ExportPanel';
+import { ThemeGalleryModal } from './components/ThemeGalleryModal';
+import { applyThemeToDom, getThemeById, loadSavedTheme, saveTheme, ThemeId } from './lib/themes';
 
 const DEFAULT_DEV_PHOTO = '/assets/aistudio/Tuhin_Pic_6c5894de.jpeg';
 
@@ -57,14 +60,14 @@ const NAV_ITEMS: Array<{
   icon: React.ComponentType<{ className?: string }>;
   iconColor: string;
 }> = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, iconColor: 'text-[#0284C7]' },
-  { id: 'upload', label: 'Upload Documents', icon: Upload, iconColor: 'text-[#16A34A]' },
-  { id: 'analysis', label: 'AI Document Analysis', icon: FileSearch, iconColor: 'text-[#7C3AED]' },
-  { id: 'extracted', label: 'Extracted Information', icon: Database, iconColor: 'text-[#C026D3]' },
-  { id: 'particulars', label: 'Rescheduling Particulars', icon: FileSpreadsheet, iconColor: 'text-[#0284C7]' },
-  { id: 'preview', label: 'Memo Preview', icon: FileText, iconColor: 'text-[#16A34A]' },
-  { id: 'export', label: 'Export Documents', icon: FileDown, iconColor: 'text-[#DC2626]' },
-  { id: 'developer', label: 'About Developer', icon: UserCheck, iconColor: 'text-[#C026D3]' },
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, iconColor: 'th-icon-1' },
+  { id: 'upload', label: 'Upload Documents', icon: Upload, iconColor: 'th-icon-2' },
+  { id: 'analysis', label: 'AI Document Analysis', icon: FileSearch, iconColor: 'th-icon-3' },
+  { id: 'extracted', label: 'Extracted Information', icon: Database, iconColor: 'th-icon-4' },
+  { id: 'particulars', label: 'Rescheduling Particulars', icon: FileSpreadsheet, iconColor: 'th-icon-1' },
+  { id: 'preview', label: 'Memo Preview', icon: FileText, iconColor: 'th-icon-2' },
+  { id: 'export', label: 'Export Documents', icon: FileDown, iconColor: 'th-icon-3' },
+  { id: 'developer', label: 'About Developer', icon: UserCheck, iconColor: 'th-icon-4' },
 ];
 
 export default function App() {
@@ -72,6 +75,15 @@ export default function App() {
   const [activeSection, setActiveSection] = useState<WorkspaceSection>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [themeGalleryOpen, setThemeGalleryOpen] = useState(false);
+  const [activeTheme, setActiveTheme] = useState<ThemeId>(() => loadSavedTheme());
+
+  useEffect(() => {
+    applyThemeToDom(activeTheme);
+    saveTheme(activeTheme);
+  }, [activeTheme]);
+
+  const activeThemeMeta = useMemo(() => getThemeById(activeTheme), [activeTheme]);
 
   const [customDevPhoto, setCustomDevPhoto] = useState<string | null>(() => loadDeveloperPhoto());
   const developerPhoto = customDevPhoto || DEFAULT_DEV_PHOTO;
@@ -434,7 +446,7 @@ export default function App() {
     [memo.discrepancies]
   );
 
-  // FIRST SCREEN: Developer Introduction + Persistent Light Floating Panel
+  // FIRST SCREEN: Developer Introduction + Persistent Crystal Floating Panel
   if (!started) {
     return (
       <>
@@ -444,29 +456,37 @@ export default function App() {
           onUploadPhoto={handleUploadDevPhoto}
           onResetPhoto={handleResetDevPhoto}
           onStart={() => setStarted(true)}
+          onOpenThemes={() => setThemeGalleryOpen(true)}
+          activeThemeName={activeThemeMeta.shortName}
         />
         <FloatingDeveloperPanel photoSrc={developerPhoto} variant="light" />
+        <ThemeGalleryModal
+          open={themeGalleryOpen}
+          activeTheme={activeTheme}
+          onSelectTheme={setActiveTheme}
+          onClose={() => setThemeGalleryOpen(false)}
+        />
       </>
     );
   }
 
   return (
-    <div className="min-h-screen flex bg-workspace-canvas text-[#3B0764]">
-      {/* Mobile Sidebar Backdrop (Light translucent frosted) */}
+    <div className="min-h-screen flex bg-workspace-canvas th-ink">
+      {/* Mobile Sidebar Backdrop (Warm Ivory translucent frosted) */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 modal-backdrop-light z-40 lg:hidden"
+          className="fixed inset-0 modal-backdrop-ivory z-40 lg:hidden"
           onClick={() => setMobileMenuOpen(false)}
         />
       )}
 
-      {/* Left Navigation Sidebar — Bright Light Glassmorphism (Sky Blue / Purple / Orchid / Green / Red) */}
+      {/* Left Navigation Sidebar — Exact 5-Color Palette Glassmorphism */}
       <aside
-        className={`no-print fixed lg:sticky top-0 left-0 z-50 h-screen w-[274px] shrink-0 bg-sidebar-light text-[#3B0764] flex flex-col border-r border-fuchsia-300/45 shadow-lg shadow-purple-200/40 transition-transform lg:translate-x-0 ${
+        className={`no-print fixed lg:sticky top-0 left-0 z-50 h-screen w-[274px] shrink-0 bg-sidebar-palette th-ink flex flex-col border-r th-border shadow-lg  transition-transform lg:translate-x-0 ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="px-5 py-5 border-b border-fuchsia-200/70 flex items-center justify-between gap-2">
+        <div className="px-5 py-5 border-b th-border flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => setStarted(false)}
@@ -475,14 +495,14 @@ export default function App() {
             <img
               src="/assets/extracted/sib_logo.jpg"
               alt="Sammilito Islami Bank PLC"
-              className="h-9 w-auto rounded-lg bg-white p-0.5 shrink-0 object-contain ring-1 ring-fuchsia-300/60 shadow-sm"
+              className="h-9 w-auto rounded-lg th-surface-strong p-0.5 shrink-0 object-contain ring-1 ring-[var(--th-border-strong)] shadow-sm"
               referrerPolicy="no-referrer"
             />
             <div className="min-w-0">
-              <div className="font-display text-sm font-bold leading-tight bg-gradient-to-r from-[#0284C7] via-[#7C3AED] to-[#C026D3] bg-clip-text text-transparent truncate group-hover:opacity-85 transition-opacity">
+              <div className="font-display text-sm font-bold leading-tight th-heading-grad truncate group-hover:opacity-85 transition-opacity">
                 Reschedule with Tuhin
               </div>
-              <div className="text-[11px] font-medium text-[#15803D] truncate">
+              <div className="text-[11px] font-medium th-ink-muted truncate">
                 SAMD · Union Bank Unit
               </div>
             </div>
@@ -490,7 +510,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setMobileMenuOpen(false)}
-            className="lg:hidden text-[#A21CAF] hover:text-[#DC2626] cursor-pointer"
+            className="lg:hidden th-ink-secondary hover:opacity-80 cursor-pointer"
             aria-label="Close menu"
           >
             <X className="w-5 h-5" />
@@ -511,22 +531,20 @@ export default function App() {
                 }}
                 className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer whitespace-nowrap ${
                   active
-                    ? 'bg-gradient-to-r from-[#0284C7] via-[#7C3AED] to-[#C026D3] text-white shadow-md shadow-purple-300/50 border border-white/60'
-                    : 'text-[#4C1D95]/85 border border-transparent hover:bg-white/70 hover:border-fuchsia-200/80 hover:text-[#0369A1]'
+                    ? 'th-nav-active'
+                    : 'th-nav-idle'
                 }`}
               >
                 <span className="flex items-center gap-2.5 min-w-0">
                   <Icon
-                    className={`w-4 h-4 shrink-0 ${active ? 'text-white' : item.iconColor}`}
+                    className={`w-4 h-4 shrink-0 ${active ? 'th-nav-active-icon' : item.iconColor}`}
                   />
                   <span className="truncate">{item.label}</span>
                 </span>
                 {item.id === 'upload' && documents.length > 0 && (
                   <span
-                    className={`text-[11px] font-mono tabular-nums px-1.5 py-0.5 rounded-md ${
-                      active
-                        ? 'bg-white/25 text-white'
-                        : 'bg-green-100 text-[#15803D] border border-green-300/60'
+                    className={`text-[11px] font-mono tabular-nums font-bold ${
+                      active ? 'th-nav-active-icon' : 'th-ink-secondary'
                     }`}
                   >
                     {documents.length}
@@ -534,10 +552,8 @@ export default function App() {
                 )}
                 {item.id === 'extracted' && openDiscrepancyCount > 0 && (
                   <span
-                    className={`text-[11px] font-mono tabular-nums px-1.5 py-0.5 rounded-md ${
-                      active
-                        ? 'bg-white/25 text-white'
-                        : 'bg-red-100 text-[#B91C1C] border border-red-300/70'
+                    className={`text-[11px] font-mono tabular-nums font-bold ${
+                      active ? 'th-nav-active-icon' : 'th-ink-muted'
                     }`}
                   >
                     {openDiscrepancyCount}
@@ -548,10 +564,10 @@ export default function App() {
           })}
         </nav>
 
-        <div className="p-4 border-t border-fuchsia-200/70 space-y-2.5">
+        <div className="p-4 border-t th-border space-y-2.5">
           {sampleTemplate && (
-            <div className="px-3 py-2 rounded-xl bg-white/75 border border-sky-300/60 text-[11px] text-[#0369A1] flex items-center gap-2 font-medium">
-              <FileType2 className="w-3.5 h-3.5 shrink-0 text-[#0284C7]" />
+            <div className="px-3 py-2 rounded-xl th-surface-strong border th-border text-[11px] th-ink flex items-center gap-2 font-medium">
+              <FileType2 className="w-3.5 h-3.5 shrink-0 th-ink-secondary" />
               <span className="truncate" title={sampleTemplate.fileName}>
                 {sampleTemplate.fileName}
               </span>
@@ -559,13 +575,21 @@ export default function App() {
           )}
           <button
             type="button"
+            onClick={() => setThemeGalleryOpen(true)}
+            className="crystal-btn crystal-btn-ghost w-full px-3 py-2 text-xs"
+          >
+            <Palette className="w-3.5 h-3.5 th-ink-secondary" />
+            <span>Themes · {activeThemeMeta.shortName}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setConfirmResetOpen(true)}
             className="crystal-btn crystal-btn-ghost w-full px-3 py-2 text-xs"
           >
-            <RotateCcw className="w-3.5 h-3.5 text-[#DC2626]" />
+            <RotateCcw className="w-3.5 h-3.5 th-ink-accent" />
             <span>Start New Case</span>
           </button>
-          <p className="text-[11px] font-medium text-[#15803D]/85 text-center leading-snug">
+          <p className="text-[11px] font-medium th-ink-muted text-center leading-snug">
             Session autosaved locally
           </p>
         </div>
@@ -573,36 +597,45 @@ export default function App() {
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Compact Light Glass Top Bar */}
-        <header className="no-print sticky top-0 z-30 h-15 px-5 md:px-8 glass-card border-x-0 border-t-0 border-b border-fuchsia-200/70 flex items-center justify-between gap-4 shrink-0">
+        {/* Compact Crystal Glass Top Bar */}
+        <header className="no-print sticky top-0 z-30 h-15 px-5 md:px-8 glass-card border-x-0 border-t-0 border-b th-border flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-1.5 rounded-lg text-[#A21CAF] hover:bg-fuchsia-100/70 cursor-pointer"
+              className="lg:hidden p-1.5 rounded-lg th-ink-secondary th-hover-tint cursor-pointer"
               aria-label="Open menu"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <div className="text-sm text-[#5B21B6]/75 truncate">
-              <span className="font-display font-bold bg-gradient-to-r from-[#0284C7] via-[#7C3AED] to-[#C026D3] bg-clip-text text-transparent">
+            <div className="text-sm th-ink-muted truncate">
+              <span className="font-display font-bold th-ink">
                 {NAV_ITEMS.find((i) => i.id === activeSection)?.label}
               </span>
               {memo.header.accountName && (
                 <>
-                  <span className="mx-2 text-fuchsia-400">/</span>
-                  <span className="text-[#15803D] font-semibold">{memo.header.accountName}</span>
+                  <span className="mx-2 th-ink-metallic">/</span>
+                  <span className="th-ink-secondary font-semibold">{memo.header.accountName}</span>
                 </>
               )}
             </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
             {memo.mainTable.grandTotalOS && (
-              <span className="hidden md:inline text-xs font-mono tabular-nums text-[#0369A1] font-semibold">
+              <span className="hidden xl:inline text-xs font-mono tabular-nums th-ink-muted font-semibold mr-1">
                 O/S: {memo.mainTable.grandTotalOS} M BDT
               </span>
             )}
+            <button
+              type="button"
+              onClick={() => setThemeGalleryOpen(true)}
+              className="crystal-btn crystal-btn-ghost px-3 py-1.5 text-xs whitespace-nowrap"
+              title="Open Crystal & Classic Theme Gallery"
+            >
+              <Palette className="w-3.5 h-3.5 th-ink-secondary" />
+              <span className="hidden sm:inline">Themes</span>
+            </button>
             <button
               type="button"
               onClick={() => setActiveSection('export')}
@@ -614,25 +647,25 @@ export default function App() {
           </div>
         </header>
 
-        {/* Status Toast / Notice (Sky Blue / Green / Red) */}
+        {/* Status Toast / Notice (Exact 5-Color Palette) */}
         {statusNotice && (
           <div className="no-print px-5 md:px-8 pt-4 animate-fade-in-up">
             <div
               className={`px-4 py-2.5 rounded-xl border text-xs flex items-center justify-between gap-3 backdrop-blur-md ${
                 statusNotice.type === 'error'
-                  ? 'bg-red-50/90 border-red-300 text-[#991B1B]'
+                  ? 'th-notice-err'
                   : statusNotice.type === 'success'
-                    ? 'bg-green-50/90 border-green-300 text-[#14532D]'
-                    : 'bg-sky-50/90 border-sky-300 text-[#0C4A6E]'
+                    ? 'th-notice-ok'
+                    : 'th-notice-warn'
               }`}
             >
               <span className="flex items-center gap-2 font-medium">
                 {statusNotice.type === 'error' ? (
-                  <AlertTriangle className="w-4 h-4 shrink-0 text-[#DC2626]" />
+                  <AlertTriangle className="w-4 h-4 shrink-0 th-ink-accent" />
                 ) : (
                   <CheckCircle2
                     className={`w-4 h-4 shrink-0 ${
-                      statusNotice.type === 'success' ? 'text-[#16A34A]' : 'text-[#0284C7]'
+                      statusNotice.type === 'success' ? 'th-ink-secondary' : 'th-ink-muted'
                     }`}
                   />
                 )}
@@ -641,7 +674,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setStatusNotice(null)}
-                className="text-[#7C3AED] hover:text-[#DC2626] cursor-pointer"
+                className="th-ink-secondary hover:opacity-80 cursor-pointer"
                 aria-label="Dismiss notice"
               >
                 <X className="w-3.5 h-3.5" />
@@ -656,10 +689,10 @@ export default function App() {
             <div className="space-y-8 pb-24 animate-fade-in-up">
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div>
-                  <h1 className="font-display text-2xl md:text-4xl font-bold bg-gradient-to-r from-[#0284C7] via-[#7C3AED] via-55% to-[#C026D3] bg-clip-text text-transparent tracking-tight">
+                  <h1 className="font-display text-2xl md:text-4xl font-bold th-heading-grad tracking-tight">
                     Reschedule with Tuhin
                   </h1>
-                  <p className="text-sm text-[#4C1D95]/80 mt-1.5 max-w-[66ch] leading-relaxed">
+                  <p className="text-sm th-ink-muted mt-1.5 max-w-[66ch] leading-relaxed">
                     Prepare the official eight-page Sammilito Islami Bank PLC rescheduling memo
                     using any combination of core and supporting client or branch documents.
                   </p>
@@ -668,7 +701,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setActiveSection('preview')}
-                    className="crystal-btn crystal-btn-orchid px-4 py-2.5 text-sm whitespace-nowrap"
+                    className="crystal-btn crystal-btn-purple px-4 py-2.5 text-sm whitespace-nowrap"
                   >
                     <FileText className="w-4 h-4" />
                     <span>Preview Memo</span>
@@ -684,51 +717,51 @@ export default function App() {
                 </div>
               </div>
 
-              {/* 5-Color Luminous Glass Metric Strip (Sky Blue · Purple · Green · Red) */}
+              {/* Exact 5-Color Glass Metric Strip */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="glass-card rounded-2xl p-5 border-t-4 border-t-[#0284C7] bg-gradient-to-br from-sky-50/75 to-white/85">
-                  <div className="text-xs font-semibold text-[#0369A1]">Documents Attached</div>
-                  <div className="text-3xl font-display font-bold tabular-nums text-[#0284C7] mt-1">
+                <div className="glass-card rounded-2xl p-5 th-metric-1">
+                  <div className="text-xs font-semibold th-ink-secondary">Documents Attached</div>
+                  <div className="text-3xl font-display font-bold tabular-nums th-ink mt-1">
                     {documents.length}
                   </div>
-                  <div className="text-xs font-medium text-[#15803D] mt-1">
+                  <div className="text-xs font-medium th-ink-muted mt-1">
                     {documents.filter((d) => d.status === 'analyzed').length} analyzed with AI
                   </div>
                 </div>
-                <div className="glass-card rounded-2xl p-5 border-t-4 border-t-[#7C3AED] bg-gradient-to-br from-purple-50/75 to-white/85">
-                  <div className="text-xs font-semibold text-[#6D28D9]">
+                <div className="glass-card rounded-2xl p-5 th-metric-2">
+                  <div className="text-xs font-semibold th-ink-secondary">
                     Grand-Total O/S (NET Out)
                   </div>
-                  <div className="text-2xl font-mono font-bold tabular-nums text-[#5B21B6] mt-1.5">
+                  <div className="text-2xl font-mono font-bold tabular-nums th-ink mt-1.5">
                     {memo.mainTable.grandTotalOS ? `${memo.mainTable.grandTotalOS}` : '—'}
                   </div>
-                  <div className="text-xs font-medium text-[#A21CAF] mt-1.5">
+                  <div className="text-xs font-medium th-ink-muted mt-1.5">
                     {memo.mainTable.asOnDate
                       ? `As on ${memo.mainTable.asOnDate} · M BDT`
                       : 'Million BDT (4 dec.)'}
                   </div>
                 </div>
-                <div className="glass-card rounded-2xl p-5 border-t-4 border-t-[#16A34A] bg-gradient-to-br from-green-50/75 to-white/85">
-                  <div className="text-xs font-semibold text-[#15803D]">
+                <div className="glass-card rounded-2xl p-5 th-metric-3">
+                  <div className="text-xs font-semibold th-ink-muted">
                     Security Coverage (Lowest)
                   </div>
-                  <div className="text-2xl font-mono font-bold tabular-nums text-[#16A34A] mt-1.5">
+                  <div className="text-2xl font-mono font-bold tabular-nums th-ink mt-1.5">
                     {memo.valuationMeta.coveragePct ? `${memo.valuationMeta.coveragePct}%` : '—'}
                   </div>
-                  <div className="text-xs font-medium text-[#0369A1] mt-1.5">
+                  <div className="text-xs font-medium th-ink-secondary mt-1.5">
                     FSV: {memo.mainTable.securityFSV || '—'} M BDT
                   </div>
                 </div>
-                <div className="glass-card rounded-2xl p-5 border-t-4 border-t-[#DC2626] bg-gradient-to-br from-red-50/70 to-fuchsia-50/60">
-                  <div className="text-xs font-semibold text-[#B91C1C]">Open Discrepancies</div>
+                <div className="glass-card rounded-2xl p-5 th-metric-4">
+                  <div className="text-xs font-semibold th-ink-muted">Open Discrepancies</div>
                   <div
                     className={`text-3xl font-display font-bold tabular-nums mt-1 ${
-                      openDiscrepancyCount > 0 ? 'text-[#DC2626]' : 'text-[#16A34A]'
+                      openDiscrepancyCount > 0 ? 'th-ink-accent' : 'th-ink'
                     }`}
                   >
                     {openDiscrepancyCount}
                   </div>
-                  <div className="text-xs font-medium text-[#A21CAF] mt-1">
+                  <div className="text-xs font-medium th-ink-secondary mt-1">
                     {memo.missingItems.length} branch confirmation item(s)
                   </div>
                 </div>
@@ -736,30 +769,30 @@ export default function App() {
 
               {/* Guided Workflow Steps */}
               <section className="glass-card rounded-2xl overflow-hidden">
-                <div className="px-6 py-4 border-b border-fuchsia-200/70 bg-gradient-to-r from-sky-50/85 via-purple-50/80 via-55% to-green-50/75 flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-display text-lg font-bold text-[#5B21B6]">
+                <div className="px-6 py-4 border-b th-border th-table-head flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-display text-lg font-bold th-ink">
                     Preparation Workflow
                   </h2>
-                  <span className="text-xs font-semibold text-[#0369A1]">
+                  <span className="text-xs font-semibold th-ink-muted">
                     {sampleTemplate
                       ? `Export format: ${sampleTemplate.fileName}`
                       : 'Export format: Default 8-Page Template'}
                   </span>
                 </div>
-                <div className="divide-y divide-fuchsia-100/80">
+                <div className="divide-y th-divide">
                   {[
                     {
                       num: '01',
-                      numCls: 'text-[#0284C7]',
+                      numCls: 'th-ink-accent',
                       title: 'Upload Core & Other Supporting Documents',
                       desc: 'Add any mix of PDF, DOCX, DOC, XLSX, XLS, JPG, JPEG, or PNG files across the 12 core categories plus Other Supporting Documents.',
                       action: 'Upload Files',
                       target: 'upload' as WorkspaceSection,
-                      btnCls: 'crystal-btn crystal-btn-sky px-3.5 py-1.5 text-xs',
+                      btnCls: 'crystal-btn crystal-btn-primary px-3.5 py-1.5 text-xs',
                     },
                     {
                       num: '02',
-                      numCls: 'text-[#7C3AED]',
+                      numCls: 'th-ink-secondary',
                       title: 'AI Scrutiny & Collective Cross-Reference',
                       desc: 'Auto-categorize documents, map relevant supporting details across all memo sections, and synthesize the complete 8-page draft.',
                       action: 'Open Analysis',
@@ -768,25 +801,25 @@ export default function App() {
                     },
                     {
                       num: '03',
-                      numCls: 'text-[#C026D3]',
+                      numCls: 'th-ink-muted',
                       title: 'Verify Traceability & Discrepancies',
                       desc: 'Confirm Grand Total vs. Product Total provenance, resolve conflicting figures, and review missing branch items.',
                       action: 'Inspect Data',
                       target: 'extracted' as WorkspaceSection,
-                      btnCls: 'crystal-btn crystal-btn-orchid px-3.5 py-1.5 text-xs',
+                      btnCls: 'crystal-btn crystal-btn-burnt px-3.5 py-1.5 text-xs',
                     },
                     {
                       num: '04',
-                      numCls: 'text-[#16A34A]',
+                      numCls: 'th-ink',
                       title: 'Review & Refine Particulars',
                       desc: 'Edit tables, recalculate deterministic Million BDT figures, lock verified sections, or regenerate narratives.',
                       action: 'Edit Particulars',
                       target: 'particulars' as WorkspaceSection,
-                      btnCls: 'crystal-btn crystal-btn-green px-3.5 py-1.5 text-xs',
+                      btnCls: 'crystal-btn crystal-btn-royal px-3.5 py-1.5 text-xs',
                     },
                     {
                       num: '05',
-                      numCls: 'text-[#DC2626]',
+                      numCls: 'th-ink-accent',
                       title: 'Preview & Export Editable .docx',
                       desc: 'Inspect the 8-page layout and download your validated Word file using the default template or an uploaded sample .docx format.',
                       action: 'Preview Memo',
@@ -796,15 +829,15 @@ export default function App() {
                   ].map((step) => (
                     <div
                       key={step.num}
-                      className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-fuchsia-50/45 transition-colors"
+                      className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 th-hover-tint transition-colors"
                     >
                       <div className="flex items-start gap-4">
                         <span className={`font-mono text-xs font-bold pt-1 tabular-nums ${step.numCls}`}>
                           {step.num}
                         </span>
                         <div>
-                          <h3 className="text-sm font-bold text-[#4C1D95]">{step.title}</h3>
-                          <p className="text-xs text-[#5B21B6]/75 mt-0.5 leading-relaxed max-w-[66ch]">
+                          <h3 className="text-sm font-bold th-ink">{step.title}</h3>
+                          <p className="text-xs th-ink-muted mt-0.5 leading-relaxed max-w-[66ch]">
                             {step.desc}
                           </p>
                         </div>
@@ -823,9 +856,9 @@ export default function App() {
               </section>
 
               {(isAnalyzing || isSynthesizing) && (
-                <div className="glass-panel-prism rounded-2xl p-5 text-[#4C1D95] space-y-3">
+                <div className="glass-panel-palette rounded-2xl p-5 th-ink space-y-3">
                   <div className="flex items-center gap-3 text-sm font-semibold">
-                    <RefreshCw className="w-4 h-4 animate-spin text-[#C026D3] shrink-0" />
+                    <RefreshCw className="w-4 h-4 animate-spin th-ink-accent shrink-0" />
                     <span>
                       {isAnalyzing
                         ? 'Reschedule with Tuhin is scrutinizing uploaded documents and extracting structured tables...'
@@ -944,14 +977,22 @@ export default function App() {
       {/* Persistent Light Floating Developer Profile Panel */}
       <FloatingDeveloperPanel photoSrc={developerPhoto} variant="light" />
 
-      {/* Inline Confirm Reset Modal (Light Frosted Backdrop) */}
+      {/* Theme Gallery Modal */}
+      <ThemeGalleryModal
+        open={themeGalleryOpen}
+        activeTheme={activeTheme}
+        onSelectTheme={setActiveTheme}
+        onClose={() => setThemeGalleryOpen(false)}
+      />
+
+      {/* Inline Confirm Reset Modal */}
       {confirmResetOpen && (
-        <div className="fixed inset-0 z-50 modal-backdrop-light flex items-center justify-center p-4">
-          <div className="glass-card rounded-2xl max-w-md w-full p-6 space-y-4 animate-fade-in-up border border-fuchsia-300/60">
-            <h3 className="font-display text-lg font-bold text-[#B91C1C]">
+        <div className="fixed inset-0 z-50 modal-backdrop-ivory flex items-center justify-center p-4">
+          <div className="glass-panel-palette rounded-2xl max-w-md w-full p-6 space-y-4 animate-fade-in-up">
+            <h3 className="font-display text-lg font-bold th-ink">
               Start a New Rescheduling Case?
             </h3>
-            <p className="text-sm text-[#4C1D95]/85 leading-relaxed">
+            <p className="text-sm th-ink-muted leading-relaxed">
               This clears the current working memo and uploaded file list from this browser session.
               Export your .docx or JSON backup first if you need to keep this draft.
             </p>
@@ -966,7 +1007,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleResetCase}
-                className="crystal-btn crystal-btn-red px-4 py-2 text-sm"
+                className="crystal-btn crystal-btn-orange px-4 py-2 text-sm"
               >
                 Clear &amp; Start Fresh
               </button>
