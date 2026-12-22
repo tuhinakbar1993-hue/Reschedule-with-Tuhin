@@ -11,6 +11,7 @@ export type DocumentCategory =
   | 'Account Statement (Down Payment)'
   | 'Previous Sanction Advices'
   | 'Branch Visit Report'
+  | 'Other Supporting Documents'
   | 'Unclassified / Needs Confirmation';
 
 export const DOCUMENT_CATEGORIES: Array<{
@@ -77,6 +78,11 @@ export const DOCUMENT_CATEGORIES: Array<{
     id: 'Branch Visit Report',
     shortTitle: 'Branch Visit Report',
     hint: 'Business operations, stock verification, fixed assets & client conduct',
+  },
+  {
+    id: 'Other Supporting Documents',
+    shortTitle: 'Other Supporting Documents',
+    hint: 'Any additional letters, legal notices, audit reports, trade licenses, guarantees, or records not listed above',
   },
 ];
 

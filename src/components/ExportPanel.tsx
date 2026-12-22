@@ -15,15 +15,21 @@ import {
   generateReschedulingDocx,
   validateGeneratedDocxBlob,
 } from '../lib/docxGenerator';
+import { SampleDocxProfile } from '../lib/sampleTemplate';
+import { SampleTemplateCard } from './SampleTemplateCard';
 
 interface ExportPanelProps {
   memo: ReschedulingMemoData;
+  sampleTemplate: SampleDocxProfile | null;
+  onSetSampleTemplate: (profile: SampleDocxProfile | null) => void;
   onImportSessionJson: (data: ReschedulingMemoData) => void;
   onGoToPreview: () => void;
 }
 
 export const ExportPanel: React.FC<ExportPanelProps> = ({
   memo,
+  sampleTemplate,
+  onSetSampleTemplate,
   onImportSessionJson,
   onGoToPreview,
 }) => {
@@ -42,7 +48,7 @@ export const ExportPanel: React.FC<ExportPanelProps> = ({
     setError(null);
     setIsGenerating(true);
     try {
-      const blob = await generateReschedulingDocx(memo);
+      const blob = await generateReschedulingDocx(memo, sampleTemplate);
       const checkResult = await validateGeneratedDocxBlob(blob);
       setValidation(checkResult);
 
@@ -55,7 +61,7 @@ export const ExportPanel: React.FC<ExportPanelProps> = ({
 
       if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
       const url = URL.createObjectURL(blob);
-      const fileName = `SIB_Rescheduling_Memo_${safeFileSlug || 'Draft'}.docx`;
+      const fileName = `Reschedule_with_Tuhin_${safeFileSlug || 'Draft'}.docx`;
       setLastBlobUrl(url);
       setLastFileName(fileName);
 
@@ -77,7 +83,7 @@ export const ExportPanel: React.FC<ExportPanelProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `SIB_Session_${safeFileSlug || 'Draft'}.json`;
+    a.download = `Reschedule_with_Tuhin_Session_${safeFileSlug || 'Draft'}.json`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -105,49 +111,62 @@ export const ExportPanel: React.FC<ExportPanelProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-20 animate-fade-in-up">
       <div>
-        <h1 className="font-serif text-2xl md:text-3xl font-semibold text-[#0F1F38] tracking-tight">
-          Export Official 8-Page Word (.docx)
+        <h1 className="font-display text-2xl md:text-3xl font-bold bg-gradient-to-r from-[#1E3A8A] via-[#6D28D9] to-[#DC2626] bg-clip-text text-transparent tracking-tight">
+          Export Editable Word (.docx)
         </h1>
-        <p className="text-sm text-slate-600 mt-1 max-w-[66ch]">
-          Generates a genuinely editable A4 Microsoft Word document replicating the original
-          Sammilito Islami Bank PLC template—complete with repeating bank header, authentic logo,
-          Bismillah calligraphy, dotted tables, verbatim clauses, page numbering, and signature
-          positions.
+        <p className="text-sm text-blue-950/75 mt-1 max-w-[68ch]">
+          Generate a genuinely editable Microsoft Word document using either your uploaded sample
+          DOCX formatting profile or the official eight-page Sammilito Islami Bank PLC default
+          template.
         </p>
       </div>
 
+      {/* Uploadable Sample Output Format (.docx) selector */}
+      <SampleTemplateCard
+        sampleTemplate={sampleTemplate}
+        onSetTemplate={onSetSampleTemplate}
+      />
+
       {error && (
-        <div className="p-4 rounded-lg border border-red-200 bg-red-50 text-red-900 text-sm flex items-start gap-2.5">
-          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+        <div className="p-4 rounded-xl border border-red-300 bg-red-50/95 text-red-900 text-sm flex items-start gap-2.5">
+          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-red-600" />
           <span>{error}</span>
         </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-6 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-100 pb-4">
+        <div className="lg:col-span-2 glass-card rounded-2xl p-6 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-purple-100 pb-4">
             <div>
-              <h2 className="font-serif text-lg font-semibold text-[#0F1F38]">
-                Microsoft Word Document (.docx)
+              <h2 className="font-display text-lg font-bold text-[#1E3A8A]">
+                Reschedule with Tuhin · DOCX Generator
               </h2>
-              <p className="text-xs text-slate-500 mt-1">
-                Account: <strong className="text-slate-700">{memo.header.accountName || 'Not yet populated'}</strong>{' '}
-                · Branch: <strong className="text-slate-700">{memo.header.branchName || 'Not yet populated'}</strong>
+              <p className="text-xs text-blue-950/70 mt-1">
+                Account: <strong className="text-[#1E3A8A]">{memo.header.accountName || 'Not yet populated'}</strong>{' '}
+                · Branch: <strong className="text-[#1E3A8A]">{memo.header.branchName || 'Not yet populated'}</strong>
               </p>
             </div>
-            <span className="text-xs font-mono text-slate-500 whitespace-nowrap">
-              A4 · 8 Pages · Times New Roman
+            <span className="text-xs font-mono text-purple-700 font-semibold whitespace-nowrap">
+              {sampleTemplate
+                ? `${sampleTemplate.paperPreset} · ${sampleTemplate.primaryFont}`
+                : 'A4 · 8 Pages · Times New Roman'}
             </span>
           </div>
+
+          {isGenerating && (
+            <div className="progress-track">
+              <div className="progress-fill w-5/6" />
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={handleGenerateAndDownload}
               disabled={isGenerating}
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-[#005B4A] hover:bg-[#004538] disabled:bg-slate-300 text-white text-sm font-semibold transition-colors cursor-pointer"
+              className="crystal-btn crystal-btn-primary px-6 py-3 text-sm"
             >
               {isGenerating ? (
                 <>
@@ -165,7 +184,7 @@ export const ExportPanel: React.FC<ExportPanelProps> = ({
             <button
               type="button"
               onClick={onGoToPreview}
-              className="inline-flex items-center gap-2 px-4 py-3 rounded-lg border border-slate-300 hover:bg-slate-50 text-sm font-medium text-[#0F1F38] cursor-pointer"
+              className="crystal-btn crystal-btn-ghost px-4 py-3 text-sm"
             >
               <Printer className="w-4 h-4" />
               <span>Open Print Preview</span>
@@ -173,14 +192,14 @@ export const ExportPanel: React.FC<ExportPanelProps> = ({
           </div>
 
           {lastBlobUrl && lastFileName && validation?.valid && (
-            <div className="p-3.5 rounded-lg bg-[#005B4A]/5 border border-[#005B4A]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#0F1F38]">
+            <div className="p-3.5 rounded-xl bg-gradient-to-r from-blue-50 via-purple-50 to-red-50 border border-purple-300/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-[#1E3A8A]">
               <span>
                 Ready: <strong>{lastFileName}</strong> ({(validation.fileSizeBytes / 1024).toFixed(1)} KB)
               </span>
               <a
                 href={lastBlobUrl}
                 download={lastFileName}
-                className="font-semibold text-[#005B4A] underline whitespace-nowrap"
+                className="font-bold text-purple-700 underline whitespace-nowrap"
               >
                 Download Again
               </a>
@@ -189,20 +208,20 @@ export const ExportPanel: React.FC<ExportPanelProps> = ({
 
           {validation && (
             <div className="pt-2 space-y-2.5">
-              <h3 className="text-xs font-semibold text-slate-700">
+              <h3 className="text-xs font-bold text-[#1E3A8A]">
                 Automated DOCX Integrity Verification
               </h3>
-              <ul className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
+              <ul className="divide-y divide-purple-100 border border-purple-200/70 rounded-xl bg-white/70">
                 {validation.checks.map((ch) => (
                   <li key={ch.label} className="px-4 py-2.5 flex items-start gap-3 text-xs">
                     {ch.passed ? (
-                      <CheckCircle2 className="w-4 h-4 text-[#005B4A] shrink-0 mt-0.5" />
+                      <CheckCircle2 className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
                     ) : (
                       <XCircle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
                     )}
                     <div>
-                      <p className="font-semibold text-[#111E32]">{ch.label}</p>
-                      <p className="text-slate-500 mt-0.5">{ch.detail}</p>
+                      <p className="font-semibold text-[#131B3A]">{ch.label}</p>
+                      <p className="text-blue-950/65 mt-0.5">{ch.detail}</p>
                     </div>
                   </li>
                 ))}
@@ -211,12 +230,11 @@ export const ExportPanel: React.FC<ExportPanelProps> = ({
           )}
         </div>
 
-        {/* Working session backup card */}
-        <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4 h-fit">
-          <h2 className="font-serif text-lg font-semibold text-[#0F1F38]">
+        <div className="glass-card rounded-2xl p-6 space-y-4 h-fit">
+          <h2 className="font-display text-lg font-bold text-[#1E3A8A]">
             Working Session Backup
           </h2>
-          <p className="text-xs text-slate-600 leading-relaxed">
+          <p className="text-xs text-blue-950/75 leading-relaxed">
             Your progress saves automatically in this browser. Export a JSON snapshot to continue
             reviewing on another device or preserve a draft archive.
           </p>
@@ -224,12 +242,12 @@ export const ExportPanel: React.FC<ExportPanelProps> = ({
             <button
               type="button"
               onClick={handleBackupJson}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-[#0F1F38] cursor-pointer"
+              className="crystal-btn crystal-btn-blue w-full px-4 py-2.5 text-xs"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Export Session Backup (.json)</span>
             </button>
-            <label className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-[#0F1F38] cursor-pointer">
+            <label className="crystal-btn crystal-btn-ghost w-full px-4 py-2.5 text-xs">
               <Upload className="w-3.5 h-3.5" />
               <span>Restore Session Backup (.json)</span>
               <input

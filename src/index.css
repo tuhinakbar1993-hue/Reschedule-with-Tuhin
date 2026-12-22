@@ -2,16 +2,17 @@
 
 @theme {
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-serif: "Source Serif 4", Georgia, Cambria, serif;
+  --font-display: "Outfit", "Plus Jakarta Sans", ui-sans-serif, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
-  --color-navy-950: #0A1526;
-  --color-navy-900: #0F1F38;
-  --color-navy-800: #162B4D;
-  --color-navy-700: #1F3B68;
-  --color-bank-green: #005B4A;
-  --color-bank-green-dark: #004538;
-  --color-bank-gold: #A8833A;
-  --color-bank-gold-light: #EFE6D2;
+
+  /* Strict Blue · Red · Purple Palette */
+  --color-rwt-blue: #2563EB;
+  --color-rwt-blue-deep: #1E3A8A;
+  --color-rwt-blue-dark: #0F1A44;
+  --color-rwt-purple: #7C3AED;
+  --color-rwt-purple-deep: #4C1D95;
+  --color-rwt-red: #DC2626;
+  --color-rwt-red-deep: #991B1B;
 }
 
 :root {
@@ -20,12 +21,234 @@
 
 body {
   font-family: var(--font-sans);
-  background-color: #F4F6F9;
-  color: #111E32;
+  background: linear-gradient(135deg, #EEF2FF 0%, #F5F3FF 52%, #FEF2F2 100%);
+  color: #131B3A;
+}
+
+.font-display {
+  font-family: var(--font-display);
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* ===== Subtle Animated Backgrounds (Blue / Purple / Red only) ===== */
+@keyframes auroraDrift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translate3d(18px, -14px, 0) scale(1.06);
+    opacity: 0.72;
+  }
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes floatGentle {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -4px, 0);
+  }
+}
+
+@keyframes shimmerMove {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(200%);
+  }
+}
+
+.animate-fade-in-up {
+  animation: fadeInUp 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-float-gentle {
+  animation: floatGentle 6s ease-in-out infinite;
+}
+
+.aurora-orb-blue {
+  background: radial-gradient(circle, rgba(37, 99, 235, 0.38) 0%, rgba(37, 99, 235, 0) 70%);
+  animation: auroraDrift 14s ease-in-out infinite;
+}
+
+.aurora-orb-purple {
+  background: radial-gradient(circle, rgba(124, 58, 237, 0.34) 0%, rgba(124, 58, 237, 0) 70%);
+  animation: auroraDrift 18s ease-in-out infinite reverse;
+}
+
+.aurora-orb-red {
+  background: radial-gradient(circle, rgba(220, 38, 38, 0.24) 0%, rgba(220, 38, 38, 0) 70%);
+  animation: auroraDrift 16s ease-in-out infinite;
+}
+
+.bg-dark-banking {
+  background:
+    radial-gradient(circle at 12% 18%, rgba(37, 99, 235, 0.36), transparent 42%),
+    radial-gradient(circle at 86% 24%, rgba(124, 58, 237, 0.34), transparent 42%),
+    radial-gradient(circle at 65% 88%, rgba(220, 38, 38, 0.26), transparent 45%),
+    linear-gradient(145deg, #090E29 0%, #15143B 48%, #1E0F2E 100%);
+}
+
+.bg-workspace-canvas {
+  background:
+    radial-gradient(circle at 8% 12%, rgba(37, 99, 235, 0.11), transparent 36%),
+    radial-gradient(circle at 92% 18%, rgba(124, 58, 237, 0.10), transparent 38%),
+    radial-gradient(circle at 75% 92%, rgba(220, 38, 38, 0.08), transparent 40%),
+    linear-gradient(160deg, #F3F6FF 0%, #F7F2FF 55%, #FFF4F5 100%);
+}
+
+/* ===== Glassmorphism Surfaces ===== */
+.glass-card {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(99, 102, 241, 0.18);
+  box-shadow: 0 6px 26px rgba(30, 58, 138, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+
+.glass-panel-dark {
+  background: linear-gradient(135deg, rgba(15, 26, 68, 0.80) 0%, rgba(46, 16, 101, 0.76) 62%, rgba(127, 29, 29, 0.56) 100%);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(196, 181, 253, 0.32);
+  box-shadow: 0 12px 38px rgba(15, 23, 66, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.glass-floating-light {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.88) 0%, rgba(238, 242, 255, 0.86) 52%, rgba(245, 243, 255, 0.88) 100%);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(124, 58, 237, 0.28);
+  box-shadow:
+    0 12px 34px rgba(30, 58, 138, 0.18),
+    0 2px 8px rgba(124, 58, 237, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+/* ===== Crystal-Style Translucent Buttons (Blue / Purple / Red only) ===== */
+.crystal-btn {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.75rem;
+  font-weight: 600;
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms ease, filter 180ms ease, opacity 180ms ease;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  cursor: pointer;
+}
+
+.crystal-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 50% 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0.02) 100%);
+  pointer-events: none;
+}
+
+.crystal-btn:hover:not(:disabled) {
+  transform: translate3d(0, -1px, 0);
+  filter: brightness(1.06);
+}
+
+.crystal-btn:active:not(:disabled) {
+  transform: translate3d(0, 0, 0) scale(0.985);
+}
+
+.crystal-btn:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.crystal-btn-primary {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.92) 0%, rgba(124, 58, 237, 0.92) 60%, rgba(220, 38, 38, 0.88) 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  box-shadow: 0 8px 22px rgba(76, 29, 149, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+.crystal-btn-blue {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.94) 0%, rgba(30, 58, 138, 0.94) 100%);
+  color: #ffffff;
+  border: 1px solid rgba(191, 219, 254, 0.55);
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+
+.crystal-btn-purple {
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.94) 0%, rgba(76, 29, 149, 0.94) 100%);
+  color: #ffffff;
+  border: 1px solid rgba(221, 214, 254, 0.55);
+  box-shadow: 0 6px 18px rgba(124, 58, 237, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+
+.crystal-btn-red {
+  background: linear-gradient(135deg, rgba(220, 38, 38, 0.92) 0%, rgba(153, 27, 27, 0.94) 100%);
+  color: #ffffff;
+  border: 1px solid rgba(254, 202, 202, 0.55);
+  box-shadow: 0 6px 18px rgba(220, 38, 38, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.crystal-btn-ghost {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.78) 0%, rgba(238, 242, 255, 0.72) 100%);
+  color: #1E3A8A;
+  border: 1px solid rgba(124, 58, 237, 0.26);
+  box-shadow: 0 3px 10px rgba(30, 58, 138, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.crystal-btn-ghost:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(238, 242, 255, 0.92) 0%, rgba(245, 243, 255, 0.92) 100%);
+  border-color: rgba(124, 58, 237, 0.48);
+}
+
+.crystal-btn-dark-ghost {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.14) 0%, rgba(124, 58, 237, 0.16) 100%);
+  color: #F5F3FF;
+  border: 1px solid rgba(196, 181, 253, 0.36);
+  box-shadow: 0 4px 16px rgba(9, 14, 41, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+/* Progress Shimmer Bar */
+.progress-track {
+  position: relative;
+  overflow: hidden;
+  background: rgba(37, 99, 235, 0.14);
+  border-radius: 9999px;
+  height: 6px;
+}
+
+.progress-fill {
+  position: relative;
+  height: 100%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #2563EB 0%, #7C3AED 55%, #DC2626 100%);
+  overflow: hidden;
+}
+
+.progress-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  animation: shimmerMove 1.6s linear infinite;
 }
 
 /* Official Word Memo Preview styling matching Times New Roman A4 template */
@@ -36,7 +259,7 @@ body {
   width: 210mm;
   min-height: 297mm;
   padding: 12mm 16mm 12mm 16mm;
-  box-shadow: 0 2px 14px rgba(15, 31, 56, 0.08), 0 0 0 1px rgba(15, 31, 56, 0.08);
+  box-shadow: 0 8px 30px rgba(30, 58, 138, 0.16), 0 0 0 1px rgba(124, 58, 237, 0.18);
   font-size: 9.2pt;
   line-height: 1.24;
   box-sizing: border-box;
@@ -64,10 +287,6 @@ body {
   border: 0.75px solid #111111;
   padding: 2px 4px;
   vertical-align: top;
-}
-
-.memo-hl {
-  background-color: #fff59d;
 }
 
 @media print {

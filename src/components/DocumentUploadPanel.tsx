@@ -11,13 +11,18 @@ import {
   FolderUp,
   FileSpreadsheet,
   Image as ImageIcon,
+  FolderPlus,
 } from 'lucide-react';
 import { DOCUMENT_CATEGORIES, DocumentCategory, UploadedDocument } from '../types/memo';
 import { formatBytes, isSupportedFile } from '../lib/fileParser';
+import { SampleDocxProfile } from '../lib/sampleTemplate';
+import { SampleTemplateCard } from './SampleTemplateCard';
 
 interface DocumentUploadPanelProps {
   documents: UploadedDocument[];
   isAnalyzing: boolean;
+  sampleTemplate: SampleDocxProfile | null;
+  onSetSampleTemplate: (profile: SampleDocxProfile | null) => void;
   onAddFiles: (files: File[], userCategory?: DocumentCategory) => Promise<void>;
   onRemoveDoc: (id: string) => void;
   onReplaceDoc: (id: string, file: File) => Promise<void>;
@@ -28,6 +33,8 @@ interface DocumentUploadPanelProps {
 export const DocumentUploadPanel: React.FC<DocumentUploadPanelProps> = ({
   documents,
   isAnalyzing,
+  sampleTemplate,
+  onSetSampleTemplate,
   onAddFiles,
   onRemoveDoc,
   onReplaceDoc,
@@ -63,23 +70,27 @@ export const DocumentUploadPanel: React.FC<DocumentUploadPanelProps> = ({
     );
 
   const getFileIcon = (ext: string) => {
-    if (ext === 'xlsx' || ext === 'xls') return <FileSpreadsheet className="w-4 h-4 text-[#005B4A]" />;
-    if (ext === 'jpg' || ext === 'jpeg' || ext === 'png') return <ImageIcon className="w-4 h-4 text-[#1F3B68]" />;
-    return <FileText className="w-4 h-4 text-[#0F1F38]" />;
+    if (ext === 'xlsx' || ext === 'xls') return <FileSpreadsheet className="w-4 h-4 text-purple-700" />;
+    if (ext === 'jpg' || ext === 'jpeg' || ext === 'png') return <ImageIcon className="w-4 h-4 text-blue-700" />;
+    return <FileText className="w-4 h-4 text-red-700" />;
   };
 
+  const otherCat = DOCUMENT_CATEGORIES.find((c) => c.id === 'Other Supporting Documents')!;
+  const primaryCats = DOCUMENT_CATEGORIES.filter((c) => c.id !== 'Other Supporting Documents');
+  const otherDocs = getDocsForCategory('Other Supporting Documents');
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-7 pb-20 animate-fade-in-up">
       {/* Header Row */}
       <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
         <div>
-          <h1 className="font-serif text-2xl md:text-3xl font-semibold text-[#0F1F38] tracking-tight">
+          <h1 className="font-display text-2xl md:text-3xl font-bold bg-gradient-to-r from-[#1E3A8A] via-[#6D28D9] to-[#DC2626] bg-clip-text text-transparent tracking-tight">
             Upload Supporting Documents
           </h1>
-          <p className="text-sm text-slate-600 mt-1 max-w-[68ch]">
-            Upload any combination of the 12 document categories below—none are mandatory. The AI
-            automatically identifies document types even when filenames are generic, reads scanned
-            tables, and flags duplicate uploads.
+          <p className="text-sm text-blue-950/75 mt-1 max-w-[68ch]">
+            Upload any combination of the 12 core categories plus any additional records under{' '}
+            <strong className="text-purple-800">Other Supporting Documents</strong>. Reschedule
+            with Tuhin reads scanned pages, cross-references every file, and flags duplicates.
           </p>
         </div>
 
@@ -87,7 +98,7 @@ export const DocumentUploadPanel: React.FC<DocumentUploadPanelProps> = ({
           type="button"
           onClick={onAnalyzeAll}
           disabled={documents.length === 0 || isAnalyzing}
-          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#0F1F38] hover:bg-[#1a3154] disabled:bg-slate-300 text-white text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed"
+          className="crystal-btn crystal-btn-primary px-5 py-2.5 text-sm whitespace-nowrap shrink-0"
         >
           {isAnalyzing ? (
             <>
@@ -104,8 +115,8 @@ export const DocumentUploadPanel: React.FC<DocumentUploadPanelProps> = ({
       </div>
 
       {uploadError && (
-        <div className="p-3.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-sm flex items-start gap-2.5">
-          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+        <div className="p-3.5 rounded-xl border border-red-300 bg-red-50/90 text-red-900 text-sm flex items-start gap-2.5">
+          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-red-600" />
           <div className="flex-1">{uploadError}</div>
           <button type="button" onClick={() => setUploadError(null)} className="cursor-pointer">
             <X className="w-4 h-4" />
@@ -125,27 +136,27 @@ export const DocumentUploadPanel: React.FC<DocumentUploadPanelProps> = ({
           setDragActive(false);
           void handleBulkFiles(e.dataTransfer.files);
         }}
-        className={`rounded-xl border border-dashed p-8 text-center transition-colors ${
+        className={`glass-card rounded-2xl border-2 border-dashed p-8 text-center transition-all ${
           dragActive
-            ? 'border-[#005B4A] bg-[#005B4A]/5'
-            : 'border-slate-300 bg-white hover:border-[#0F1F38]/40'
+            ? 'border-purple-600 bg-purple-50/80 scale-[1.005]'
+            : 'border-blue-400/50 hover:border-purple-500/70'
         }`}
       >
-        <div className="w-12 h-12 rounded-xl bg-[#F4F6F9] border border-slate-200 flex items-center justify-center mx-auto mb-3">
-          <FolderUp className="w-6 h-6 text-[#0F1F38]" />
+        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-600 via-purple-600 to-red-600 text-white flex items-center justify-center mx-auto mb-3 shadow-lg">
+          <FolderUp className="w-7 h-7" />
         </div>
-        <h2 className="text-base font-semibold text-[#0F1F38]">
+        <h2 className="font-display text-lg font-bold text-[#1E3A8A]">
           Upload All Available Documents at Once
         </h2>
-        <p className="text-sm text-slate-500 mt-1">
-          Drag and drop multiple files here, or browse from your computer. Supported: PDF, DOCX, DOC,
+        <p className="text-sm text-blue-950/70 mt-1">
+          Drag and drop multiple files here or browse from your device. Supported: PDF, DOCX, DOC,
           XLSX, XLS, JPG, JPEG, PNG.
         </p>
         <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
           <button
             type="button"
             onClick={() => bulkInputRef.current?.click()}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#005B4A] hover:bg-[#004538] text-white text-sm font-medium transition-colors cursor-pointer"
+            className="crystal-btn crystal-btn-blue px-5 py-2.5 text-sm"
           >
             <Upload className="w-4 h-4" />
             <span>Select Files</span>
@@ -164,29 +175,43 @@ export const DocumentUploadPanel: React.FC<DocumentUploadPanelProps> = ({
         />
       </div>
 
-      {/* Recently Uploaded Queue */}
+      {/* Uploadable Sample Output Format (.docx) */}
+      <SampleTemplateCard
+        sampleTemplate={sampleTemplate}
+        onSetTemplate={onSetSampleTemplate}
+        compact
+      />
+
+      {/* Uploaded Queue */}
       {documents.length > 0 && (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-4">
-            <h3 className="text-sm font-semibold text-[#0F1F38]">
+        <div className="glass-card rounded-2xl overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-purple-200/60 flex items-center justify-between gap-4 bg-gradient-to-r from-blue-50/70 via-purple-50/60 to-red-50/50">
+            <h3 className="font-display text-sm font-bold text-[#1E3A8A]">
               Uploaded Files ({documents.length})
             </h3>
-            <span className="text-xs text-slate-500 tabular-nums">
+            <span className="text-xs text-purple-900/75 tabular-nums">
               {documents.filter((d) => d.status === 'analyzed').length} analyzed ·{' '}
               {documents.filter((d) => d.isDuplicateOf).length} duplicate alert(s)
             </span>
           </div>
-          <div className="divide-y divide-slate-100">
+          {isAnalyzing && (
+            <div className="px-5 py-2 border-b border-purple-200/40 bg-blue-50/40">
+              <div className="progress-track">
+                <div className="progress-fill w-3/4" />
+              </div>
+            </div>
+          )}
+          <div className="divide-y divide-purple-100/80">
             {documents.map((doc) => (
               <div
                 key={doc.id}
-                className="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70"
+                className="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-purple-50/35 transition-colors"
               >
                 <div className="flex items-start gap-3 min-w-0">
                   <div className="mt-0.5 shrink-0">{getFileIcon(doc.extension)}</div>
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-[#111E32] truncate">{doc.name}</p>
-                    <p className="text-xs text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+                    <p className="text-sm font-semibold text-[#131B3A] truncate">{doc.name}</p>
+                    <p className="text-xs text-blue-950/65 flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
                       <span>{doc.extension.toUpperCase()}</span>
                       <span aria-hidden="true">·</span>
                       <span className="tabular-nums">{formatBytes(doc.size)}</span>
@@ -200,24 +225,24 @@ export const DocumentUploadPanel: React.FC<DocumentUploadPanelProps> = ({
                       {doc.status === 'analyzing' && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="text-[#005B4A] font-medium">Processing...</span>
+                          <span className="text-purple-700 font-semibold">Processing...</span>
                         </>
                       )}
                       {doc.status === 'analyzed' && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="text-[#005B4A] font-medium">Extracted</span>
+                          <span className="text-blue-700 font-semibold">Extracted</span>
                         </>
                       )}
                       {doc.status === 'error' && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="text-red-700 font-medium">Error</span>
+                          <span className="text-red-700 font-semibold">Error</span>
                         </>
                       )}
                     </p>
                     {doc.isDuplicateOf && (
-                      <p className="text-xs text-amber-800 mt-1 flex items-center gap-1">
+                      <p className="text-xs text-red-700 mt-1 flex items-center gap-1">
                         <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                         <span>Duplicate content detected — matches &ldquo;{doc.isDuplicateOf}&rdquo;</span>
                       </p>
@@ -232,18 +257,18 @@ export const DocumentUploadPanel: React.FC<DocumentUploadPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => setPreviewDoc(doc)}
-                    className="p-2 rounded-lg text-slate-600 hover:bg-slate-200/60 hover:text-[#0F1F38] transition-colors cursor-pointer"
+                    className="crystal-btn crystal-btn-ghost p-2 rounded-lg"
                     title="Preview document"
                   >
-                    <Eye className="w-4 h-4" />
+                    <Eye className="w-3.5 h-3.5" />
                   </button>
                   <button
                     type="button"
                     onClick={() => replaceInputRefs.current[doc.id]?.click()}
-                    className="p-2 rounded-lg text-slate-600 hover:bg-slate-200/60 hover:text-[#0F1F38] transition-colors cursor-pointer"
+                    className="crystal-btn crystal-btn-ghost p-2 rounded-lg"
                     title="Replace file"
                   >
-                    <RefreshCw className="w-4 h-4" />
+                    <RefreshCw className="w-3.5 h-3.5" />
                   </button>
                   <input
                     ref={(el) => {
@@ -261,10 +286,10 @@ export const DocumentUploadPanel: React.FC<DocumentUploadPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => onRemoveDoc(doc.id)}
-                    className="p-2 rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-700 transition-colors cursor-pointer"
+                    className="crystal-btn crystal-btn-red p-2 rounded-lg"
                     title="Delete file"
                   >
-                    <Trash2 className="w-4 h-4" />
+                    <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
@@ -273,19 +298,99 @@ export const DocumentUploadPanel: React.FC<DocumentUploadPanelProps> = ({
         </div>
       )}
 
-      {/* 12 Separate Labelled Category Upload Cards */}
+      {/* Prominent "Other Supporting Documents" Card */}
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setActiveCategoryDrop(otherCat.id);
+        }}
+        onDragLeave={() => setActiveCategoryDrop(null)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setActiveCategoryDrop(null);
+          void handleBulkFiles(e.dataTransfer.files, otherCat.id);
+        }}
+        className={`glass-card rounded-2xl p-6 border-2 border-dashed transition-all ${
+          activeCategoryDrop === otherCat.id
+            ? 'border-red-500 bg-red-50/70'
+            : 'border-purple-400/55 bg-gradient-to-br from-blue-50/70 via-purple-50/70 to-red-50/55'
+        }`}
+      >
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-purple-600 to-red-600 text-white flex items-center justify-center shrink-0 shadow-md">
+              <FolderPlus className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="font-display text-lg font-bold text-[#1E3A8A]">
+                Other Supporting Documents
+              </h2>
+              <p className="text-xs md:text-sm text-blue-950/75 mt-0.5 max-w-[66ch]">
+                {otherCat.hint}. Our AI automatically categorizes these files, maps relevant facts
+                into the right memo sections, cross-checks them against primary reports, and flags
+                any conflicts without overwriting verified numbers.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => categoryInputRefs.current[otherCat.id]?.click()}
+            className="crystal-btn crystal-btn-purple px-5 py-2.5 text-sm whitespace-nowrap shrink-0"
+          >
+            <Upload className="w-4 h-4" />
+            <span>Upload Additional Files</span>
+          </button>
+          <input
+            ref={(el) => {
+              categoryInputRefs.current[otherCat.id] = el;
+            }}
+            type="file"
+            multiple
+            accept=".pdf,.docx,.doc,.xlsx,.xls,.jpg,.jpeg,.png"
+            onChange={(e) => {
+              void handleBulkFiles(e.target.files, otherCat.id);
+              e.target.value = '';
+            }}
+            className="hidden"
+          />
+        </div>
+
+        {otherDocs.length > 0 && (
+          <ul className="mt-4 pt-3 border-t border-purple-200/70 grid grid-cols-1 md:grid-cols-2 gap-2">
+            {otherDocs.map((d) => (
+              <li
+                key={d.id}
+                className="flex items-center justify-between gap-2 text-xs bg-white/80 rounded-lg px-3 py-2 border border-purple-200/60"
+              >
+                <span className="truncate font-medium text-[#1E3A8A]">{d.name}</span>
+                <button
+                  type="button"
+                  onClick={() => onRemoveDoc(d.id)}
+                  className="text-red-600 hover:text-red-800 cursor-pointer shrink-0"
+                  title="Remove"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {/* 12 Core Category Upload Cards */}
       <div>
         <div className="flex items-baseline justify-between mb-4">
-          <h2 className="font-serif text-lg font-semibold text-[#0F1F38]">
-            Document Categories (Optional)
+          <h2 className="font-display text-lg font-bold text-[#1E3A8A]">
+            Standard Document Categories (Optional)
           </h2>
-          <span className="text-xs text-slate-500 tabular-nums">
-            {DOCUMENT_CATEGORIES.filter((c) => getDocsForCategory(c.id).length > 0).length} of 12 categories attached
+          <span className="text-xs text-purple-800/80 tabular-nums">
+            {primaryCats.filter((c) => getDocsForCategory(c.id).length > 0).length} of 12 attached
           </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {DOCUMENT_CATEGORIES.map((cat, idx) => {
+          {primaryCats.map((cat, idx) => {
             const catDocs = getDocsForCategory(cat.id);
             const isOver = activeCategoryDrop === cat.id;
             return (
@@ -301,40 +406,40 @@ export const DocumentUploadPanel: React.FC<DocumentUploadPanelProps> = ({
                   setActiveCategoryDrop(null);
                   void handleBulkFiles(e.dataTransfer.files, cat.id);
                 }}
-                className={`rounded-xl border bg-white p-4 flex flex-col justify-between gap-3 transition-colors ${
+                className={`glass-card rounded-2xl p-4 flex flex-col justify-between gap-3 transition-all ${
                   isOver
-                    ? 'border-[#005B4A] bg-[#005B4A]/5'
+                    ? 'border-purple-600 bg-purple-50/75 scale-[1.01]'
                     : catDocs.length > 0
-                      ? 'border-[#005B4A]/40'
-                      : 'border-slate-200 hover:border-slate-300'
+                      ? 'border-blue-500/50'
+                      : 'hover:border-purple-400/50'
                 }`}
               >
                 <div>
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-xs font-mono text-slate-400 tabular-nums">
+                    <span className="text-xs font-mono font-semibold text-purple-600 tabular-nums">
                       {String(idx + 1).padStart(2, '0')}
                     </span>
-                    <span className="text-xs text-slate-500 tabular-nums">
+                    <span className={`text-xs tabular-nums ${catDocs.length > 0 ? 'text-blue-700 font-semibold' : 'text-blue-950/50'}`}>
                       {catDocs.length > 0 ? `${catDocs.length} attached` : 'Optional'}
                     </span>
                   </div>
-                  <h3 className="text-sm font-semibold text-[#0F1F38] mt-1 leading-snug">
+                  <h3 className="font-display text-sm font-bold text-[#1E3A8A] mt-1 leading-snug">
                     {cat.shortTitle}
                   </h3>
-                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">{cat.hint}</p>
+                  <p className="text-xs text-blue-950/65 mt-1 leading-relaxed">{cat.hint}</p>
 
                   {catDocs.length > 0 && (
-                    <ul className="mt-3 space-y-1.5 border-t border-slate-100 pt-2.5">
+                    <ul className="mt-3 space-y-1.5 border-t border-purple-100 pt-2.5">
                       {catDocs.map((d) => (
                         <li
                           key={d.id}
-                          className="flex items-center justify-between gap-2 text-xs text-slate-700"
+                          className="flex items-center justify-between gap-2 text-xs text-blue-950"
                         >
                           <span className="truncate font-medium">{d.name}</span>
                           <button
                             type="button"
                             onClick={() => onRemoveDoc(d.id)}
-                            className="text-slate-400 hover:text-red-700 cursor-pointer shrink-0"
+                            className="text-red-500 hover:text-red-700 cursor-pointer shrink-0"
                             title="Remove"
                           >
                             <X className="w-3.5 h-3.5" />
@@ -349,7 +454,7 @@ export const DocumentUploadPanel: React.FC<DocumentUploadPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => categoryInputRefs.current[cat.id]?.click()}
-                    className="w-full py-2 px-3 rounded-lg border border-slate-200 hover:border-[#0F1F38] hover:bg-slate-50 text-xs font-medium text-[#0F1F38] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    className="crystal-btn crystal-btn-ghost w-full py-2 px-3 text-xs"
                   >
                     <Upload className="w-3.5 h-3.5" />
                     <span>{catDocs.length > 0 ? 'Add / Replace File' : 'Upload Document'}</span>
@@ -376,14 +481,14 @@ export const DocumentUploadPanel: React.FC<DocumentUploadPanelProps> = ({
 
       {/* Preview Modal */}
       {previewDoc && (
-        <div className="fixed inset-0 z-50 bg-[#0A1526]/65 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-slate-200 max-w-4xl w-full max-h-[85vh] flex flex-col overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+        <div className="fixed inset-0 z-50 bg-[#090E29]/70 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in-up">
+          <div className="bg-white rounded-2xl border border-purple-300/60 max-w-4xl w-full max-h-[85vh] flex flex-col overflow-hidden shadow-2xl">
+            <div className="px-5 py-4 border-b border-purple-200 flex items-center justify-between gap-4 bg-gradient-to-r from-blue-50 via-purple-50 to-red-50">
               <div className="min-w-0">
-                <h3 className="text-base font-semibold text-[#0F1F38] truncate">
+                <h3 className="font-display text-base font-bold text-[#1E3A8A] truncate">
                   {previewDoc.name}
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs text-purple-900/75 mt-0.5">
                   {previewDoc.extension.toUpperCase()} · {formatBytes(previewDoc.size)}
                   {previewDoc.sheetNames ? ` · Sheets: ${previewDoc.sheetNames.join(', ')}` : ''}
                 </p>
@@ -391,31 +496,31 @@ export const DocumentUploadPanel: React.FC<DocumentUploadPanelProps> = ({
               <button
                 type="button"
                 onClick={() => setPreviewDoc(null)}
-                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                className="crystal-btn crystal-btn-red p-2 rounded-lg"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5 overflow-auto flex-1 bg-[#F8FAFC]">
+            <div className="p-5 overflow-auto flex-1 bg-blue-50/30">
               {previewDoc.previewDataUrl ? (
                 <img
                   src={previewDoc.previewDataUrl}
                   alt={previewDoc.name}
-                  className="max-w-full mx-auto h-auto rounded border border-slate-200 bg-white"
+                  className="max-w-full mx-auto h-auto rounded-lg border border-purple-200 bg-white"
                   referrerPolicy="no-referrer"
                 />
               ) : previewDoc.extension === 'pdf' && previewDoc.base64Data ? (
                 <iframe
                   title={previewDoc.name}
                   src={`data:application/pdf;base64,${previewDoc.base64Data}`}
-                  className="w-full h-[65vh] rounded border border-slate-200 bg-white"
+                  className="w-full h-[65vh] rounded-lg border border-purple-200 bg-white"
                 />
               ) : previewDoc.extractedText ? (
-                <pre className="text-xs font-mono whitespace-pre-wrap text-slate-800 bg-white p-4 rounded border border-slate-200 overflow-x-auto leading-relaxed">
+                <pre className="text-xs font-mono whitespace-pre-wrap text-[#131B3A] bg-white p-4 rounded-lg border border-purple-200 overflow-x-auto leading-relaxed">
                   {previewDoc.extractedText.slice(0, 40000)}
                 </pre>
               ) : (
-                <p className="text-sm text-slate-500 text-center py-12">
+                <p className="text-sm text-purple-900/70 text-center py-12">
                   Binary preview is unavailable after session reload. Re-upload the original file to
                   preview or re-extract.
                 </p>

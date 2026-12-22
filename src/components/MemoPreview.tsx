@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
-import { Printer, FileDown, ZoomIn, ZoomOut, Edit3 } from 'lucide-react';
+import { Printer, FileDown, ZoomIn, ZoomOut, Edit3, FileType2 } from 'lucide-react';
 import { CIB_STATUS_ROWS, ReschedulingMemoData } from '../types/memo';
 import { getCibTotals, getLiabilityTotals, getValuationTotals } from '../lib/calculations';
+import { SampleDocxProfile } from '../lib/sampleTemplate';
 
 interface MemoPreviewProps {
   memo: ReschedulingMemoData;
+  sampleTemplate?: SampleDocxProfile | null;
   onEditParticulars: () => void;
   onGoToExport: () => void;
 }
@@ -52,6 +54,7 @@ const OfficialFooter: React.FC<{ page: number }> = ({ page }) => (
 
 export const MemoPreview: React.FC<MemoPreviewProps> = ({
   memo,
+  sampleTemplate,
   onEditParticulars,
   onGoToExport,
 }) => {
@@ -77,48 +80,70 @@ export const MemoPreview: React.FC<MemoPreviewProps> = ({
   const vm = memo.valuationMeta;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 pb-24 animate-fade-in-up">
       {/* Toolbar */}
-      <div className="no-print bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 sticky top-2 z-20">
-        <div className="flex flex-wrap items-center gap-1 p-0.5 bg-slate-100 rounded-lg">
-          <button
-            type="button"
-            onClick={() => setPageFilter('all')}
-            className={`px-2.5 py-1 rounded-md text-xs font-medium cursor-pointer ${
-              pageFilter === 'all' ? 'bg-white text-[#0F1F38] shadow-xs' : 'text-slate-600'
-            }`}
-          >
-            All 8 Pages
-          </button>
-          {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+      <div className="no-print glass-card rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3 sticky top-2 z-20">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-purple-100/60 border border-purple-200/70 rounded-xl">
             <button
-              key={n}
               type="button"
-              onClick={() => setPageFilter(n)}
-              className={`px-2 py-1 rounded-md text-xs font-medium tabular-nums cursor-pointer ${
-                pageFilter === n ? 'bg-white text-[#0F1F38] shadow-xs' : 'text-slate-600'
+              onClick={() => setPageFilter('all')}
+              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                pageFilter === 'all'
+                  ? 'bg-gradient-to-r from-[#2563EB] via-[#7C3AED] to-[#DC2626] text-white shadow-sm'
+                  : 'text-blue-950/75 hover:text-[#1E3A8A]'
               }`}
             >
-              P{n}
+              All 8 Pages
             </button>
-          ))}
+            {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => setPageFilter(n)}
+                className={`px-2 py-1 rounded-lg text-xs font-semibold tabular-nums transition-all cursor-pointer ${
+                  pageFilter === n
+                    ? 'bg-gradient-to-r from-[#2563EB] via-[#7C3AED] to-[#DC2626] text-white shadow-sm'
+                    : 'text-blue-950/75 hover:text-[#1E3A8A]'
+                }`}
+              >
+                P{n}
+              </button>
+            ))}
+          </div>
+
+          <span
+            className="hidden xl:inline-flex items-center gap-1.5 text-[11px] font-medium text-blue-950/80 px-2"
+            title={
+              sampleTemplate
+                ? `Active custom export format: ${sampleTemplate.fileName}`
+                : 'Using exact default 8-page Sammilito Islami Bank PLC template'
+            }
+          >
+            <FileType2 className="w-3.5 h-3.5 text-purple-700 shrink-0" />
+            <span className="truncate max-w-[190px]">
+              {sampleTemplate ? `Sample: ${sampleTemplate.fileName}` : 'Default 8-Page Template'}
+            </span>
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="hidden sm:flex items-center gap-1 border border-slate-200 rounded-lg px-2 py-1 text-xs">
+          <div className="hidden sm:flex items-center gap-1 border border-purple-200/80 bg-white/80 rounded-xl px-2 py-1 text-xs">
             <button
               type="button"
               onClick={() => setZoom((z) => Math.max(0.55, Number((z - 0.1).toFixed(2))))}
-              className="p-0.5 text-slate-600 hover:text-[#0F1F38] cursor-pointer"
+              className="p-0.5 text-purple-700 hover:text-[#1E3A8A] cursor-pointer"
               title="Zoom out"
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
-            <span className="font-mono tabular-nums w-10 text-center">{Math.round(zoom * 100)}%</span>
+            <span className="font-mono tabular-nums w-10 text-center text-[#1E3A8A] font-semibold">
+              {Math.round(zoom * 100)}%
+            </span>
             <button
               type="button"
               onClick={() => setZoom((z) => Math.min(1.15, Number((z + 0.1).toFixed(2))))}
-              className="p-0.5 text-slate-600 hover:text-[#0F1F38] cursor-pointer"
+              className="p-0.5 text-purple-700 hover:text-[#1E3A8A] cursor-pointer"
               title="Zoom in"
             >
               <ZoomIn className="w-3.5 h-3.5" />
@@ -127,23 +152,23 @@ export const MemoPreview: React.FC<MemoPreviewProps> = ({
           <button
             type="button"
             onClick={onEditParticulars}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-medium text-[#0F1F38] cursor-pointer"
+            className="crystal-btn crystal-btn-ghost px-3 py-1.5 text-xs"
           >
-            <Edit3 className="w-3.5 h-3.5" />
+            <Edit3 className="w-3.5 h-3.5 text-blue-700" />
             <span>Edit Fields</span>
           </button>
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-medium text-[#0F1F38] cursor-pointer"
+            className="crystal-btn crystal-btn-ghost px-3 py-1.5 text-xs"
           >
-            <Printer className="w-3.5 h-3.5" />
+            <Printer className="w-3.5 h-3.5 text-purple-700" />
             <span>Print</span>
           </button>
           <button
             type="button"
             onClick={onGoToExport}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#005B4A] hover:bg-[#004538] text-white text-xs font-semibold cursor-pointer"
+            className="crystal-btn crystal-btn-primary px-3.5 py-1.5 text-xs"
           >
             <FileDown className="w-3.5 h-3.5" />
             <span>Export .docx</span>

@@ -40,6 +40,7 @@ const DOC_CATEGORIES = [
   'Account Statement (Down Payment)',
   'Previous Sanction Advices',
   'Branch Visit Report',
+  'Other Supporting Documents',
   'Unclassified / Needs Confirmation',
 ];
 
@@ -141,6 +142,7 @@ Recognition rules:
 - Latest Valuation Reports contain Market Value (MV) and Forced Sale Value (FSV) assessments by Branch/Surveyor/AV Cell.
 - Branch Proposals contain proposed rescheduling terms, tenure, down payment, gestation, limits (Original / RSD), justification, and branch recommendation.
 - Account Statement (Down Payment) shows bank transactions, account number, balance as on date, and deposit evidence.
+- Other Supporting Documents includes ANY extra relevant records (e.g., legal notices, court orders, audit replies, regulatory letters, trade licenses, TIN/BIN/RJSC certificates, IRC/ERC, fire/environment certificates, credit rating reports, insurance policies, personal guarantees, director profiles, board resolutions, emails/memos). Scrutinize these thoroughly and list every relevant memo section (Sections 1–26) in \`multiSectionRelevance\`.
 - Never fabricate or guess numbers that are not clearly present in the document. Preserve exact raw BDT numbers and note units (e.g. BDT vs Million BDT vs Lakh).
 
 Return valid JSON matching the requested schema.`;
@@ -231,7 +233,7 @@ Return valid JSON matching the requested schema.`;
 
 app.post('/api/memo/synthesize', async (req, res) => {
   try {
-    const { files, docAnalyses, lockedSections } = req.body as {
+    const { files, docAnalyses, lockedSections, sampleTemplateSummary } = req.body as {
       files: Array<{
         id: string;
         name: string;
@@ -242,6 +244,7 @@ app.post('/api/memo/synthesize', async (req, res) => {
       }>;
       docAnalyses?: Array<Record<string, unknown>>;
       lockedSections?: string[];
+      sampleTemplateSummary?: string;
     };
 
     if (!Array.isArray(files) || files.length === 0) {
@@ -280,6 +283,8 @@ CRITICAL FINANCIAL MAPPING RULES (EXACT — DO NOT VIOLATE):
 9. **Committees (HOIC, MEC, Investment Committee, ICCD, RMD)**: Do NOT invent recommendations or meeting dates that are not provided in the documents.
 10. **Source Priority**: Official source report > Latest relevant report > Branch Proposal > Previous sanction advices > Other documents > Evidence-based interpretation.
 11. **Discrepancies**: Whenever two documents disagree on a figure, date, name, or valuation, DO NOT silently pick one—record BOTH values with their source documents and dates in the \`discrepancies\` array.
+12. **Other Supporting Documents**: Do NOT restrict yourself to predefined categories. Intelligently read and incorporate relevant verified facts from ALL "Other Supporting Documents" into their corresponding memo sections (legal action, audit/compliance, client particulars, licenses, credit rating, IIRR, insurance, guarantees, directors, account history, justification, narratives), cross-reference them with every other uploaded document, maintain full source traceability, and NEVER allow an additional document to silently overwrite verified primary source figures (flag conflicts in \`discrepancies\`).
+${sampleTemplateSummary ? `\nActive Output Sample Template Reference (for layout context only — preserve all 26 sections & exact data mapping): ${sampleTemplateSummary}` : ''}
 
 Previously extracted document summaries (for reference — verify against raw documents above):
 ${JSON.stringify(docAnalyses || [], null, 2)}
@@ -659,8 +664,30 @@ async function startServer() {
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: false,
+        watch: null,
+      },
       appType: 'spa',
+    });
+    // Prevent Vite 8's middlewareMode client from opening a failing WebSocket to port 24678
+    app.get('/@vite/client', async (_req, res, next) => {
+      try {
+        const result = await vite.transformRequest('/@vite/client');
+        if (!result?.code) {
+          next();
+          return;
+        }
+        const patched = result.code.replace(
+          'transport.connect(createHMRHandler(handleMessage));',
+          '/* HMR WebSocket disabled in middlewareMode */'
+        );
+        res.type('application/javascript').setHeader('Cache-Control', 'no-cache').send(patched);
+      } catch (err) {
+        next(err);
+      }
     });
     app.use(vite.middlewares);
   } else {
@@ -674,7 +701,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`SIB Rescheduling Memo Studio listening on http://localhost:${PORT}`);
+    console.log(`Reschedule with Tuhin listening on http://localhost:${PORT}`);
   });
 }
 

@@ -17,13 +17,22 @@ import {
 } from 'docx';
 import { CIB_STATUS_ROWS, ReschedulingMemoData } from '../types/memo';
 import { getCibTotals, getLiabilityTotals, getValuationTotals } from './calculations';
+import { dataUrlToUint8Array, SampleDocxProfile } from './sampleTemplate';
 
-const FONT = 'Times New Roman';
-const DOTTED_BORDER = { style: BorderStyle.DOTTED, size: 4, color: '111111' };
+let FONT = 'Times New Roman';
+let DOTTED_BORDER: {
+  style:
+    | typeof BorderStyle.DOTTED
+    | typeof BorderStyle.SINGLE
+    | typeof BorderStyle.DASHED
+    | typeof BorderStyle.NONE;
+  size: number;
+  color: string;
+} = { style: BorderStyle.DOTTED, size: 4, color: '111111' };
 const SOLID_BORDER = { style: BorderStyle.SINGLE, size: 6, color: '000000' };
 const NONE_BORDER = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
 
-const DOTTED_CELL_BORDERS = {
+let DOTTED_CELL_BORDERS = {
   top: DOTTED_BORDER,
   bottom: DOTTED_BORDER,
   left: DOTTED_BORDER,
@@ -44,8 +53,8 @@ const NO_BORDERS = {
   right: NONE_BORDER,
 };
 
-const CELL_MARGIN_TIGHT = { top: 26, bottom: 26, left: 55, right: 55 };
-const CONTENT_WIDTH = 9746; // A4 (11906) - 2*1080 margins
+let CELL_MARGIN_TIGHT = { top: 26, bottom: 26, left: 55, right: 55 };
+let CONTENT_WIDTH = 9746; // A4 (11906) - 2*1080 margins
 
 function valOr(v: string | undefined | null, fallback = ''): string {
   const s = (v || '').trim();
@@ -191,8 +200,17 @@ async function fetchImageBytes(url: string): Promise<Uint8Array> {
 function buildOfficialHeader(
   logoBytes: Uint8Array,
   bismillahBytes: Uint8Array,
-  memoTag: string
+  memoTag: string,
+  sampleProfile?: SampleDocxProfile | null
 ): Header {
+  const customHeaderLines =
+    sampleProfile && sampleProfile.headerLines.length >= 2 ? sampleProfile.headerLines.slice(0, 4) : null;
+  const centerLines = customHeaderLines || [
+    'SAMMILITO ISLAMI BANK PLC.',
+    '(State-owned Shariah-based Bank)',
+    'UNION BANK UNIT',
+    'Special Asset Management Division, Head Office, Dhaka',
+  ];
   const headerTable = new Table({
     width: { size: CONTENT_WIDTH, type: WidthType.DXA },
     borders: {
@@ -216,7 +234,7 @@ function buildOfficialHeader(
                 spacing: { before: 0, after: 0 },
                 children: [
                   new ImageRun({
-                    type: 'jpg',
+                    type: sampleProfile?.logoMime?.includes('png') ? 'png' : 'jpg',
                     data: logoBytes,
                     transformation: { width: 72, height: 81 },
                   }),
@@ -225,7 +243,7 @@ function buildOfficialHeader(
             ],
           }),
           new TableCell({
-            width: { size: 5946, type: WidthType.DXA },
+            width: { size: Math.max(3000, CONTENT_WIDTH - 3800), type: WidthType.DXA },
             borders: NO_BORDERS,
             verticalAlign: 'top',
             children: [
@@ -234,36 +252,20 @@ function buildOfficialHeader(
                 spacing: { before: 0, after: 30 },
                 children: [
                   new ImageRun({
-                    type: 'jpg',
+                    type: sampleProfile?.secondaryMediaMime?.includes('png') ? 'png' : 'jpg',
                     data: bismillahBytes,
                     transformation: { width: 205, height: 23 },
                   }),
                 ],
               }),
-              p([t('SAMMILITO ISLAMI BANK PLC.', { size: 10, underline: true })], {
-                align: AlignmentType.CENTER,
-                before: 0,
-                after: 10,
-                line: 210,
-              }),
-              p([t('(State-owned Shariah-based Bank)', { size: 9.5, underline: true })], {
-                align: AlignmentType.CENTER,
-                before: 0,
-                after: 10,
-                line: 200,
-              }),
-              p([t('UNION BANK UNIT', { size: 9.5, underline: true })], {
-                align: AlignmentType.CENTER,
-                before: 0,
-                after: 10,
-                line: 200,
-              }),
-              p([t('Special Asset Management Division, Head Office, Dhaka', { size: 9.5, underline: true })], {
-                align: AlignmentType.CENTER,
-                before: 0,
-                after: 0,
-                line: 200,
-              }),
+              ...centerLines.map((ln, idx) =>
+                p([t(ln, { size: idx === 0 ? 10 : 9.5, underline: true })], {
+                  align: AlignmentType.CENTER,
+                  before: 0,
+                  after: idx === centerLines.length - 1 ? 0 : 10,
+                  line: 205,
+                })
+              ),
             ],
           }),
           new TableCell({
@@ -319,11 +321,58 @@ function buildOfficialFooter(): Footer {
   });
 }
 
-export async function generateReschedulingDocx(memo: ReschedulingMemoData): Promise<Blob> {
-  const [logoBytes, bismillahBytes] = await Promise.all([
+export async function generateReschedulingDocx(
+  memo: ReschedulingMemoData,
+  sampleProfile?: SampleDocxProfile | null
+): Promise<Blob> {
+  // Dynamically configure styling from uploaded sample DOCX, or keep exact default template
+  FONT = sampleProfile?.primaryFont || 'Times New Roman';
+  const bStyle =
+    sampleProfile?.tableBorderStyle === 'single'
+      ? BorderStyle.SINGLE
+      : sampleProfile?.tableBorderStyle === 'dashed'
+        ? BorderStyle.DASHED
+        : sampleProfile?.tableBorderStyle === 'none'
+          ? BorderStyle.NONE
+          : BorderStyle.DOTTED;
+  DOTTED_BORDER = {
+    style: bStyle,
+    size: 4,
+    color: sampleProfile?.tableBorderColor || '111111',
+  };
+  DOTTED_CELL_BORDERS = {
+    top: DOTTED_BORDER,
+    bottom: DOTTED_BORDER,
+    left: DOTTED_BORDER,
+    right: DOTTED_BORDER,
+  };
+  CELL_MARGIN_TIGHT = {
+    top: sampleProfile?.cellMarginTopBottom ?? 26,
+    bottom: sampleProfile?.cellMarginTopBottom ?? 26,
+    left: sampleProfile?.cellMarginLeftRight ?? 55,
+    right: sampleProfile?.cellMarginLeftRight ?? 55,
+  };
+
+  const pageW = sampleProfile?.pageWidthTwips || 11906;
+  const pageH = sampleProfile?.pageHeightTwips || 16838;
+  const marTop = sampleProfile?.margins.top ?? 1580;
+  const marBottom = sampleProfile?.margins.bottom ?? 720;
+  const marLeft = sampleProfile?.margins.left ?? 1080;
+  const marRight = sampleProfile?.margins.right ?? 1080;
+  const marHeader = sampleProfile?.margins.header ?? 360;
+  const marFooter = sampleProfile?.margins.footer ?? 320;
+  CONTENT_WIDTH = Math.max(7200, pageW - marLeft - marRight);
+
+  const [defaultLogoBytes, defaultBismillahBytes] = await Promise.all([
     fetchImageBytes('/assets/extracted/sib_logo.jpg'),
     fetchImageBytes('/assets/extracted/bismillah.jpg'),
   ]);
+  const logoBytes = sampleProfile?.logoBase64
+    ? dataUrlToUint8Array(sampleProfile.logoBase64)
+    : defaultLogoBytes;
+  const bismillahBytes = sampleProfile?.secondaryMediaBase64
+    ? dataUrlToUint8Array(sampleProfile.secondaryMediaBase64)
+    : defaultBismillahBytes;
 
   const liabTotals = getLiabilityTotals(memo);
   const cibTotals = getCibTotals(memo);
@@ -2027,15 +2076,17 @@ export async function generateReschedulingDocx(memo: ReschedulingMemoData): Prom
   );
 
   const doc = new Document({
-    creator: 'Sammilito Islami Bank PLC - Rescheduling Memo Studio',
+    creator: 'Reschedule with Tuhin',
     title: `Rescheduling Memo - ${valOr(memo.header.accountName, 'Draft')}`,
-    description: 'Official 8-page Loan Rescheduling Memo for Sammilito Islami Bank PLC (Union Bank Unit)',
+    description: sampleProfile
+      ? `Rescheduling Memo formatted after uploaded sample: ${sampleProfile.fileName}`
+      : 'Official 8-page Loan Rescheduling Memo for Sammilito Islami Bank PLC (Union Bank Unit)',
     styles: {
       default: {
         document: {
           run: {
             font: FONT,
-            size: 18,
+            size: Math.round((sampleProfile?.bodyFontSizePt || 9) * 2),
           },
         },
       },
@@ -2045,21 +2096,22 @@ export async function generateReschedulingDocx(memo: ReschedulingMemoData): Prom
         properties: {
           page: {
             size: {
-              width: 11906, // A4 width in twips
-              height: 16838, // A4 height in twips
+              width: pageW,
+              height: pageH,
+              orientation: sampleProfile?.orientation === 'landscape' ? 'landscape' : 'portrait',
             },
             margin: {
-              top: 1580,
-              bottom: 720,
-              left: 1080,
-              right: 1080,
-              header: 360,
-              footer: 320,
+              top: marTop,
+              bottom: marBottom,
+              left: marLeft,
+              right: marRight,
+              header: marHeader,
+              footer: marFooter,
             },
           },
         },
         headers: {
-          default: buildOfficialHeader(logoBytes, bismillahBytes, memo.header.memoTag),
+          default: buildOfficialHeader(logoBytes, bismillahBytes, memo.header.memoTag, sampleProfile),
         },
         footers: {
           default: buildOfficialFooter(),
