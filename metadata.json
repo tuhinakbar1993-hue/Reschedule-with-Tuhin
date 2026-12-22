@@ -1,0 +1,6 @@
+{
+  "name": "SIB Rescheduling Memo Studio",
+  "description": "AI-powered Loan Rescheduling Memo Generator for Sammilito Islami Bank PLC that analyzes supporting banking documents and generates the complete editable 8-page Word (.docx) memo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

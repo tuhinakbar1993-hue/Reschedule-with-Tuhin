@@ -1,0 +1,98 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Source Serif 4", Georgia, Cambria, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-navy-950: #0A1526;
+  --color-navy-900: #0F1F38;
+  --color-navy-800: #162B4D;
+  --color-navy-700: #1F3B68;
+  --color-bank-green: #005B4A;
+  --color-bank-green-dark: #004538;
+  --color-bank-gold: #A8833A;
+  --color-bank-gold-light: #EFE6D2;
+}
+
+:root {
+  color-scheme: light;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: #F4F6F9;
+  color: #111E32;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Official Word Memo Preview styling matching Times New Roman A4 template */
+.memo-page-sheet {
+  font-family: "Times New Roman", Times, Georgia, serif;
+  background: #ffffff;
+  color: #000000;
+  width: 210mm;
+  min-height: 297mm;
+  padding: 12mm 16mm 12mm 16mm;
+  box-shadow: 0 2px 14px rgba(15, 31, 56, 0.08), 0 0 0 1px rgba(15, 31, 56, 0.08);
+  font-size: 9.2pt;
+  line-height: 1.24;
+  box-sizing: border-box;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.memo-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 8.6pt;
+  line-height: 1.18;
+}
+
+.memo-table th,
+.memo-table td {
+  border: 0.75px dotted #111111;
+  padding: 2px 4px;
+  vertical-align: top;
+}
+
+.memo-table-solid th,
+.memo-table-solid td {
+  border: 0.75px solid #111111;
+  padding: 2px 4px;
+  vertical-align: top;
+}
+
+.memo-hl {
+  background-color: #fff59d;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .memo-page-sheet {
+    box-shadow: none !important;
+    margin: 0 !important;
+    page-break-after: always;
+    break-after: page;
+  }
+  .memo-page-sheet:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

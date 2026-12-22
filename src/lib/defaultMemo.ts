@@ -1,0 +1,553 @@
+import { CIB_STATUS_ROWS, ReschedulingMemoData } from '../types/memo';
+import { normalizeSynthesizedMemoToMillion, recalculateMemoTotals } from './calculations';
+
+export function createEmptyMemo(): ReschedulingMemoData {
+  const cibRows: ReschedulingMemoData['cib']['rows'] = {};
+  for (const status of CIB_STATUS_ROWS) {
+    cibRows[status] = {
+      sibBorrower: '',
+      sibGuarantor: '',
+      otherBorrower: '',
+      otherGuarantor: '',
+    };
+  }
+
+  return {
+    inputMonetaryUnit: 'Million',
+    header: {
+      memoTag: '......Rescheduling',
+      agendaNo: '',
+      bodMemoNo: '2026/',
+      date: '',
+      accountName: '',
+      branchName: '',
+      reschedulingOrdinal: '1st/2nd/3rd time Rescheduling or Special Rescheduling',
+      facilityMode: '',
+      accountNo: '',
+      brpdCircularNo: '',
+      brpdCircularDate: '',
+      subsequentAmendments: '',
+      conversionMode: '',
+      unitNameFooter: 'Union Bank Unit',
+    },
+    mainTable: {
+      mode: '',
+      limitOriginal: '',
+      limitRsd: '',
+      asOnDate: '',
+      principalOS: '',
+      principalRsd: '',
+      chargesOS: '',
+      chargesRsd: '',
+      gestationRentOS: '',
+      gestationRentRsd: '',
+      chargedProfitOS: '',
+      chargedProfitRsd: '',
+      compensationOS: '',
+      compensationRsd: '',
+      unchargedCompensationOS: '',
+      unchargedCompensationRsd: '',
+      unchargedProfitIBBOS: '',
+      unchargedProfitIBBRsd: '',
+      repaymentTillDateOS: '',
+      repaymentTillDateRsd: '',
+      grandTotalOS: '',
+      grandTotalRsd: '',
+      securityMV: '',
+      securityFSV: '',
+      remarksNote: '',
+    },
+    downPayment: {
+      requiredAmount: '',
+      paidAmount: '',
+      percentage: '',
+      asOnDate: '',
+      accountNo: '',
+      evidenceNote: '',
+      isBalanceOnlyNotDeposited: false,
+      basisAmountForPercent: '',
+    },
+    keyPoints: {
+      brpdNo: '',
+      brpdDate: '',
+      amendmentLetterNo: '',
+      amendmentDate: '',
+      narrative: '',
+    },
+    justification: {
+      pointA: '',
+      pointB: '',
+      pointC: '',
+      previousBoardDecision: '',
+    },
+    narratives: {
+      accountHistory: '',
+      natureOfBusiness: '',
+      sourceOfRepayment: '',
+      valuationReductionExplanation: '',
+      projectionReasonability: '',
+      clientPrayerRefDate: '',
+      clientPrayer: '',
+      branchProposalRef: '',
+      branchProposalDate: '',
+      branchRecommendation: '',
+      branchVisitReport: '',
+      iccdRecommendation: '',
+      rmdRecommendation: '',
+      imrdObservation: '',
+      investmentCommitteeRecommendation: '',
+      mecHoicDate: '',
+      mecMeetingDate: '',
+      mecRecommendation: '',
+    },
+    proposalParticulars: {
+      hpsmTenureActual: '',
+      hpsmDownPaymentText: '',
+      hpsmGestationActual: '',
+      hpsmBranchTenure: '',
+      hpsmSamdTenure: '',
+      hpsmHoicTenure: '',
+      hpsmMecTenure: '',
+      hpsmBranchGestation: '',
+      hpsmSamdGestation: '',
+      hpsmHoicGestation: '',
+      hpsmMecGestation: '',
+      baimTenureActual: '',
+      baimDownPaymentText: '',
+      baimGestationActual: '',
+      baimBranchTenure: '',
+      baimSamdTenure: '',
+      baimHoicTenure: '',
+      baimMecTenure: '',
+      baimBranchGestation: '',
+      baimSamdGestation: '',
+      baimHoicGestation: '',
+      baimMecGestation: '',
+      profitServiceNote: '',
+    },
+    liabilityAsOnDate: '',
+    liabilityPositions: [],
+    cib: {
+      reportDate: '',
+      remarks: '',
+      rows: cibRows,
+    },
+    legalActions: [],
+    auditStatus: [
+      { authority: 'IC & CD', lastDate: '', objectionStatus: '', objections: '', branchReply: '' },
+      { authority: 'DBI, Bangladesh Bank', lastDate: '', objectionStatus: '', objections: '', branchReply: '' },
+      { authority: 'DOS, Bangladesh Bank', lastDate: '', objectionStatus: '', objections: '', branchReply: '' },
+      { authority: 'BFIU, Bangladesh Bank', lastDate: '', objectionStatus: '', objections: '', branchReply: '' },
+      { authority: 'BRD, Bangladesh Bank', lastDate: '', objectionStatus: '', objections: '', branchReply: '' },
+      { authority: 'ACC(Anti-Corruption Commission)', lastDate: '', objectionStatus: '', objections: '', branchReply: '' },
+    ],
+    primarySecurity: {
+      stockDate: '',
+      stockValue: '',
+      machineryValue: '',
+      assignmentBillsValue: '',
+      marginDate: '',
+      marginValue: '',
+      totalPrimarySecurity: '',
+    },
+    collateralSchedules: [
+      { label: 'Schedule-01', description: '' },
+      { label: 'Schedule-02', description: '' },
+      { label: 'Schedule-03', description: '' },
+      { label: 'Schedule-04', description: '' },
+    ],
+    valuationMeta: {
+      origBranchDate: '',
+      origSurveyorDate: '',
+      presBranchDate: '',
+      presSurveyorDate: '',
+      presAvcDate: '',
+      lowestSecurityValue: '',
+      coveragePct: '',
+      coverageBasisNote: '',
+      machineryListNote: '',
+      chequesCount: '',
+    },
+    valuationRows: [
+      { schedule: 'Schedule-01', origBranchMV: '', origBranchFSV: '', origSurveyorMV: '', origSurveyorFSV: '', presBranchMV: '', presBranchFSV: '', presSurveyorMV: '', presSurveyorFSV: '', presAvcMV: '', presAvcFSV: '' },
+      { schedule: 'Schedule-02', origBranchMV: '', origBranchFSV: '', origSurveyorMV: '', origSurveyorFSV: '', presBranchMV: '', presBranchFSV: '', presSurveyorMV: '', presSurveyorFSV: '', presAvcMV: '', presAvcFSV: '' },
+      { schedule: 'Schedule-03', origBranchMV: '', origBranchFSV: '', origSurveyorMV: '', origSurveyorFSV: '', presBranchMV: '', presBranchFSV: '', presSurveyorMV: '', presSurveyorFSV: '', presAvcMV: '', presAvcFSV: '' },
+      { schedule: 'Schedule-04', origBranchMV: '', origBranchFSV: '', origSurveyorMV: '', origSurveyorFSV: '', presBranchMV: '', presBranchFSV: '', presSurveyorMV: '', presSurveyorFSV: '', presAvcMV: '', presAvcFSV: '' },
+      { schedule: 'Building', origBranchMV: '', origBranchFSV: '', origSurveyorMV: '', origSurveyorFSV: '', presBranchMV: '', presBranchFSV: '', presSurveyorMV: '', presSurveyorFSV: '', presAvcMV: '', presAvcFSV: '' },
+      { schedule: 'Machinery*', origBranchMV: '', origBranchFSV: '', origSurveyorMV: '', origSurveyorFSV: '', presBranchMV: '', presBranchFSV: '', presSurveyorMV: '', presSurveyorFSV: '', presAvcMV: '', presAvcFSV: '' },
+      { schedule: 'Other', origBranchMV: '', origBranchFSV: '', origSurveyorMV: '', origSurveyorFSV: '', presBranchMV: '', presBranchFSV: '', presSurveyorMV: '', presSurveyorFSV: '', presAvcMV: '', presAvcFSV: '' },
+    ],
+    financials: {
+      balanceSheetDate: '',
+      auditStatus: 'Not Provided',
+      auditFirm: '',
+      summary: [{ year: '', grossSales: '', grossProfit: '', netProfit: '', totalAsset: '', totalLiabilities: '', netWorth: '' }],
+      balanceSheet: {
+        paidUpCapital: '', revaluationReserve: '', revaluationSurplusShare: '', retainedEarnings: '', netProfitDuringYear: '', unrealizedGain: '', totalEquity: '',
+        sundryCreditors: '', shortTermLoan: '', longTermLoanCurrent: '', leaseholdCurrent: '', accruedLiabilities: '', provisionIncomeTax: '', wppf: '', currentLiabilitySubTotal: '',
+        termLiability: '', totalLiability: '', grandTotalLiabCapital: '', netWorth: '',
+        cashBankBalance: '', accountReceivables: '', closingStock: '', securityDepositAdvances: '', marketableSecurities: '', otherReceivables: '', advancedIncomeTax: '', currentAssetsSubTotal: '',
+        ppe: '', intangibleAssets: '', investmentShares: '', investmentSubAssoc: '', investmentAssoc: '', investmentOther: '', tradeReceivables: '', fixedAssetsSubTotal: '', grandTotalAssets: '',
+      },
+      incomeStatementYears: ['', '', ''],
+      incomeStatement: {
+        sales: ['', '', ''], cogs: ['', '', ''], grossProfit: ['', '', ''],
+        adminExpenses: ['', '', ''], sellingExpenses: ['', '', ''], operatingProfit: ['', '', ''],
+        nonOperatingIncome: ['', '', ''], financialCost: ['', '', ''], otherExpenses: ['', '', ''],
+        netProfitBeforeTax: ['', '', ''], tax: ['', '', ''], netProfitAfterTax: ['', '', ''],
+      },
+      cashFlowYears: ['', '', ''],
+      cashFlow: {
+        operating: ['', '', ''], investing: ['', '', ''], financing: ['', '', ''],
+        netChange: ['', '', ''], previousCash: ['', '', ''], closingCash: ['', '', ''],
+      },
+    },
+    projectedFinancials: {
+      yearsLabel: '',
+      summary: [{ year: '', grossSales: '', grossProfit: '', netProfit: '', totalAsset: '', totalLiabilities: '', netWorth: '' }],
+      cashFlowYears: ['', '', ''],
+      cashFlow: {
+        netProfit: ['', '', ''], depreciation: ['', '', ''], changeAssets: ['', '', ''], changeLiabilities: ['', '', ''],
+        operatingNet: ['', '', ''], investing: ['', '', ''], bankOverdraft: ['', '', ''],
+        directorLoan: ['', '', ''], bankNbfiLoan: ['', '', ''], netIncrease: ['', '', ''],
+        openingCash: ['', '', ''], closingCash: ['', '', ''],
+      },
+      existingMonthlyEmi: '',
+      proposedMonthlyEmi: '',
+      totalMonthlyEmi: '',
+      totalAnnualInstallment: '',
+    },
+    sanctions: [
+      { sanction: '', date: '', limit: '', remarks: '' },
+      { sanction: '', date: '', limit: '', remarks: '' },
+      { sanction: '', date: '', limit: '', remarks: '' },
+      { sanction: '', date: '', limit: '', remarks: '' },
+    ],
+    clientParticulars: {
+      name: '', uniqueCustomerId: '', awcdMsdAccount: '', businessType: '', managementType: '',
+      clientType: '', keyPersonPhone: '', address: '', officeAddress: '', factoryAddress: '',
+      rjsc: '', tin: '', tradeLicense: '', irc: '', erc: '', phoneFax: '',
+      envClearance: '', bin: '', fireLicense: '', purposeOfInvestment: '', limitOfInvestment: '',
+      modeOfInvestment: '', lastVisitDate: '', stockPosition: '', fixedAsset: '',
+      businessNetWorth: '', insuranceCoverage: '', originalInvestmentDate: '', recommendingManager: '',
+      expiryDate: '', presentLiability: '', classificationStatus: '', rescheduleAmount: '',
+      downPayment: '', typeOfRescheduling: '', waiverCompensation: '',
+    },
+    directors: [],
+    bankDirectorships: [],
+    creditRating: { ratedBy: '', dateOfRating: '', longTerm: '', shortTerm: '', outlook: '', validity: '' },
+    iirr: { quantitativeScore: '', qualitativeScore: '', totalScore: '', financialsDate: '', analysisDate: '', grade: '' },
+    dosInfo: {
+      investmentAccountType: '', totalOutstanding: '', overdueAmount: '', reschedulingTimes: '',
+      extensionValidityReason: '', requiredDownPayment: '', recoveredDownPaymentCash: '',
+      recentCibReport: '', complianceStatus: '',
+    },
+    facilityParticulars: {
+      facility: '', outstanding: '', downPayment: '', tenor: '', gestation: '', rateOfReturn: '', repaymentMethod: '',
+    },
+    specialTermsRate: '',
+    samdCircularDate: '',
+    signatories: {
+      dmdName: 'Shahidur Rahman khan',
+      dmdTitle: 'Deputy Managing Director & CRO',
+      amdName: 'Ahmed Zafrul Hasan',
+      amdTitle: 'Additional Managing Director & COO',
+      mdName: 'Abedur Rahman Sikder',
+      mdTitle: 'Managing Director',
+      mdSubtitle: '(Transferee of the assets and liabilities of EXIM Bank, SIBL, FSIB, Global Islami Bank and Union Bank)',
+    },
+    traceability: [],
+    discrepancies: [],
+    missingItems: [],
+    lockedSections: [],
+  };
+}
+
+function padArr(arr: unknown, len = 3): string[] {
+  const source = Array.isArray(arr) ? arr.map((v) => (v == null ? '' : String(v))) : [];
+  while (source.length < len) source.push('');
+  return source.slice(0, len);
+}
+
+/**
+ * Safely merges AI-synthesized JSON into the full blank template, preserving
+ * every required row, blank field, user-locked section, and exact Million BDT conversion.
+ */
+export function mergeSynthesizedMemo(
+  current: ReschedulingMemoData,
+  raw: Record<string, unknown>
+): ReschedulingMemoData {
+  const base = createEmptyMemo();
+  const locked = new Set(current.lockedSections || []);
+
+  const mergeObj = <T extends object>(target: T, src: unknown): T => {
+    if (!src || typeof src !== 'object') return target;
+    const s = src as Record<string, unknown>;
+    const out = { ...target } as Record<string, unknown>;
+    for (const k of Object.keys(target)) {
+      if (s[k] !== undefined && s[k] !== null) {
+        const curVal = (target as Record<string, unknown>)[k];
+        if (typeof curVal === 'string') {
+          out[k] = String(s[k]);
+        } else if (typeof curVal === 'boolean') {
+          out[k] = Boolean(s[k]);
+        }
+      }
+    }
+    return out as T;
+  };
+
+  base.header = locked.has('header') ? current.header : mergeObj(base.header, raw.header);
+  base.mainTable = locked.has('mainTable') ? current.mainTable : mergeObj(base.mainTable, raw.mainTable);
+  base.downPayment = locked.has('downPayment') ? current.downPayment : mergeObj(base.downPayment, raw.downPayment);
+  base.keyPoints = locked.has('keyPoints') ? current.keyPoints : mergeObj(base.keyPoints, raw.keyPoints);
+  base.justification = locked.has('justification') ? current.justification : mergeObj(base.justification, raw.justification);
+  base.narratives = locked.has('narratives') ? current.narratives : mergeObj(base.narratives, raw.narratives);
+  base.proposalParticulars = locked.has('proposalParticulars')
+    ? current.proposalParticulars
+    : mergeObj(base.proposalParticulars, raw.proposalParticulars);
+
+  base.liabilityAsOnDate = String(raw.liabilityAsOnDate || base.mainTable.asOnDate || '');
+  if (Array.isArray(raw.liabilityPositions)) {
+    base.liabilityPositions = raw.liabilityPositions.map((r: Record<string, unknown>) => ({
+      concernName: String(r?.concernName || ''),
+      mode: String(r?.mode || ''),
+      limit: String(r?.limit || ''),
+      outstanding: String(r?.outstanding || ''),
+      validity: String(r?.validity || ''),
+      overdue: String(r?.overdue || ''),
+      recovery: String(r?.recovery || ''),
+      category: r?.category === 'Non Funded' ? 'Non Funded' : 'Funded',
+    }));
+  }
+
+  if (raw.cib && typeof raw.cib === 'object') {
+    const c = raw.cib as Record<string, unknown>;
+    base.cib.reportDate = String(c.reportDate || '');
+    base.cib.remarks = String(c.remarks || '');
+    if (c.rows && typeof c.rows === 'object') {
+      const rr = c.rows as Record<string, Record<string, unknown>>;
+      for (const status of CIB_STATUS_ROWS) {
+        if (rr[status]) {
+          base.cib.rows[status] = {
+            sibBorrower: String(rr[status].sibBorrower || ''),
+            sibGuarantor: String(rr[status].sibGuarantor || ''),
+            otherBorrower: String(rr[status].otherBorrower || ''),
+            otherGuarantor: String(rr[status].otherGuarantor || ''),
+          };
+        }
+      }
+    }
+  }
+
+  if (Array.isArray(raw.legalActions)) {
+    base.legalActions = raw.legalActions.map((r: Record<string, unknown>) => ({
+      caseType: String(r?.caseType || ''),
+      caseNo: String(r?.caseNo || ''),
+      filingDate: String(r?.filingDate || ''),
+      amount: String(r?.amount || ''),
+      previousDate: String(r?.previousDate || ''),
+      nextDate: String(r?.nextDate || ''),
+      presentStatus: String(r?.presentStatus || ''),
+    }));
+  }
+
+  if (Array.isArray(raw.auditStatus)) {
+    base.auditStatus = base.auditStatus.map((row, idx) => {
+      const found = (raw.auditStatus as Array<Record<string, unknown>>).find(
+        (x) => String(x?.authority || '').toLowerCase().includes(row.authority.slice(0, 4).toLowerCase())
+      ) || (raw.auditStatus as Array<Record<string, unknown>>)[idx];
+      if (!found) return row;
+      return {
+        authority: row.authority,
+        lastDate: String(found.lastDate || ''),
+        objectionStatus: String(found.objectionStatus || ''),
+        objections: String(found.objections || ''),
+        branchReply: String(found.branchReply || ''),
+      };
+    });
+  }
+
+  base.primarySecurity = mergeObj(base.primarySecurity, raw.primarySecurity);
+
+  if (Array.isArray(raw.collateralSchedules)) {
+    base.collateralSchedules = base.collateralSchedules.map((sch, idx) => {
+      const match = (raw.collateralSchedules as Array<Record<string, unknown>>)[idx];
+      return {
+        label: sch.label,
+        description: String(match?.description || ''),
+      };
+    });
+  }
+
+  base.valuationMeta = mergeObj(base.valuationMeta, raw.valuationMeta);
+  if (Array.isArray(raw.valuationRows)) {
+    base.valuationRows = base.valuationRows.map((vr, idx) => {
+      const match = (raw.valuationRows as Array<Record<string, unknown>>).find(
+        (x) => String(x?.schedule || '').toLowerCase().replace(/\s+/g, '') === vr.schedule.toLowerCase().replace(/\s+/g, '')
+      ) || (raw.valuationRows as Array<Record<string, unknown>>)[idx];
+      if (!match) return vr;
+      return mergeObj(vr, match);
+    });
+  }
+
+  if (raw.financials && typeof raw.financials === 'object') {
+    const f = raw.financials as Record<string, unknown>;
+    base.financials.balanceSheetDate = String(f.balanceSheetDate || '');
+    base.financials.auditStatus =
+      f.auditStatus === 'Audited' || f.auditStatus === 'Un-Audited' ? f.auditStatus : 'Not Provided';
+    base.financials.auditFirm = String(f.auditFirm || '');
+    if (Array.isArray(f.summary) && f.summary.length > 0) {
+      base.financials.summary = f.summary.map((s: Record<string, unknown>) => ({
+        year: String(s?.year || ''),
+        grossSales: String(s?.grossSales || ''),
+        grossProfit: String(s?.grossProfit || ''),
+        netProfit: String(s?.netProfit || ''),
+        totalAsset: String(s?.totalAsset || ''),
+        totalLiabilities: String(s?.totalLiabilities || ''),
+        netWorth: String(s?.netWorth || ''),
+      }));
+    }
+    base.financials.balanceSheet = mergeObj(base.financials.balanceSheet, f.balanceSheet);
+    base.financials.incomeStatementYears = padArr(f.incomeStatementYears, 3);
+    if (f.incomeStatement && typeof f.incomeStatement === 'object') {
+      const is = f.incomeStatement as Record<string, unknown>;
+      (Object.keys(base.financials.incomeStatement) as Array<keyof typeof base.financials.incomeStatement>).forEach(
+        (k) => {
+          base.financials.incomeStatement[k] = padArr(is[k], 3);
+        }
+      );
+    }
+    base.financials.cashFlowYears = padArr(f.cashFlowYears, 3);
+    if (f.cashFlow && typeof f.cashFlow === 'object') {
+      const cf = f.cashFlow as Record<string, unknown>;
+      (Object.keys(base.financials.cashFlow) as Array<keyof typeof base.financials.cashFlow>).forEach((k) => {
+        base.financials.cashFlow[k] = padArr(cf[k], 3);
+      });
+    }
+  }
+
+  if (raw.projectedFinancials && typeof raw.projectedFinancials === 'object') {
+    const pf = raw.projectedFinancials as Record<string, unknown>;
+    base.projectedFinancials.yearsLabel = String(pf.yearsLabel || '');
+    base.projectedFinancials.existingMonthlyEmi = String(pf.existingMonthlyEmi || '');
+    base.projectedFinancials.proposedMonthlyEmi = String(pf.proposedMonthlyEmi || '');
+    if (Array.isArray(pf.summary) && pf.summary.length > 0) {
+      base.projectedFinancials.summary = pf.summary.map((s: Record<string, unknown>) => ({
+        year: String(s?.year || ''),
+        grossSales: String(s?.grossSales || ''),
+        grossProfit: String(s?.grossProfit || ''),
+        netProfit: String(s?.netProfit || ''),
+        totalAsset: String(s?.totalAsset || ''),
+        totalLiabilities: String(s?.totalLiabilities || ''),
+        netWorth: String(s?.netWorth || ''),
+      }));
+    }
+    base.projectedFinancials.cashFlowYears = padArr(pf.cashFlowYears, 3);
+    if (pf.cashFlow && typeof pf.cashFlow === 'object') {
+      const pcf = pf.cashFlow as Record<string, unknown>;
+      (Object.keys(base.projectedFinancials.cashFlow) as Array<keyof typeof base.projectedFinancials.cashFlow>).forEach(
+        (k) => {
+          base.projectedFinancials.cashFlow[k] = padArr(pcf[k], 3);
+        }
+      );
+    }
+  }
+
+  if (Array.isArray(raw.sanctions) && raw.sanctions.length > 0) {
+    base.sanctions = raw.sanctions.map((s: Record<string, unknown>) => ({
+      sanction: String(s?.sanction || ''),
+      date: String(s?.date || ''),
+      limit: String(s?.limit || ''),
+      remarks: String(s?.remarks || ''),
+    }));
+  }
+
+  base.clientParticulars = mergeObj(base.clientParticulars, raw.clientParticulars);
+
+  if (Array.isArray(raw.directors)) {
+    base.directors = raw.directors.map((d: Record<string, unknown>) => ({
+      name: String(d?.name || ''),
+      age: String(d?.age || ''),
+      education: String(d?.education || ''),
+      designation: String(d?.designation || ''),
+      sharePct: String(d?.sharePct || ''),
+      experience: String(d?.experience || ''),
+      netWorth: String(d?.netWorth || ''),
+    }));
+  }
+
+  if (Array.isArray(raw.bankDirectorships)) {
+    base.bankDirectorships = raw.bankDirectorships.map((d: Record<string, unknown>) => ({
+      directorName: String(d?.directorName || ''),
+      bankName: String(d?.bankName || ''),
+      designation: String(d?.designation || ''),
+      sharePct: String(d?.sharePct || ''),
+      numShares: String(d?.numShares || ''),
+    }));
+  }
+
+  base.creditRating = mergeObj(base.creditRating, raw.creditRating);
+  base.iirr = mergeObj(base.iirr, raw.iirr);
+  base.dosInfo = mergeObj(base.dosInfo, raw.dosInfo);
+  base.facilityParticulars = mergeObj(base.facilityParticulars, raw.facilityParticulars);
+  base.specialTermsRate = String(raw.specialTermsRate || '');
+  base.samdCircularDate = String(raw.samdCircularDate || '');
+  base.signatories = current.signatories; // Never overwrite bank executives from random uploads
+
+  // Traceability
+  const rawTrace = Array.isArray(raw.traceability) ? raw.traceability : [];
+  base.traceability = rawTrace.map((t: Record<string, unknown>, i: number) => ({
+    id: `tr-${i}-${Date.now()}`,
+    fieldPath: String(t?.fieldPath || ''),
+    label: String(t?.label || ''),
+    value: String(t?.value || ''),
+    sourceDoc: String(t?.sourceDoc || ''),
+    sourceField: String(t?.sourceField || ''),
+    sourceTotalType: String(t?.sourceTotalType || ''),
+    pageRef: String(t?.pageRef || ''),
+    origin:
+      t?.origin === 'ai_calculated' || t?.origin === 'ai_narrative' || t?.origin === 'manual' || t?.origin === 'pending'
+        ? t.origin
+        : 'ai_extracted',
+    note: String(t?.note || ''),
+  }));
+
+  // Discrepancies
+  const rawDisc = Array.isArray(raw.discrepancies) ? raw.discrepancies : [];
+  base.discrepancies = rawDisc
+    .filter((d: Record<string, unknown>) => d && (d.field || d.description))
+    .map((d: Record<string, unknown>, i: number) => ({
+      id: `disc-${i}-${Date.now()}`,
+      field: String(d?.field || ''),
+      description: String(d?.description || ''),
+      sourceA: String(d?.sourceA || ''),
+      valueA: String(d?.valueA || ''),
+      sourceB: String(d?.sourceB || ''),
+      valueB: String(d?.valueB || ''),
+      severity: d?.severity === 'critical' || d?.severity === 'info' ? d.severity : 'warning',
+      resolved: false,
+    }));
+
+  // Missing items
+  const rawMiss = Array.isArray(raw.missingItems) ? raw.missingItems : [];
+  base.missingItems = rawMiss
+    .filter((m: Record<string, unknown>) => m && (m.section || m.item))
+    .map((m: Record<string, unknown>, i: number) => ({
+      id: `miss-${i}-${Date.now()}`,
+      section: String(m?.section || ''),
+      item: String(m?.item || ''),
+      requiresBranchConfirmation: m?.requiresBranchConfirmation !== false,
+    }));
+
+  base.lockedSections = Array.from(locked);
+  base.lastSynthesizedAt = new Date().toISOString();
+
+  const unit =
+    raw.inputMonetaryUnit === 'BDT' || raw.inputMonetaryUnit === 'Lakh' || raw.inputMonetaryUnit === 'Million'
+      ? raw.inputMonetaryUnit
+      : 'BDT';
+
+  const normalized = normalizeSynthesizedMemoToMillion(base, unit);
+  return recalculateMemoTotals(normalized);
+}
