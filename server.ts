@@ -275,7 +275,7 @@ async function scrutinizeSampleTemplate(
   const masterRef = buildMasterTemplateDirective(sampleTemplateProfile);
   const interaction = await withRetry(() =>
     ai.interactions.create({
-      model: 'gemini-helium',
+      model: 'gemini-3.5-flash-lite',
       input: [
         {
           type: 'text',
@@ -377,7 +377,7 @@ Return valid JSON matching the requested schema.`;
 
         const interaction = await withRetry(() =>
           ai.interactions.create({
-            model: 'gemini-helium',
+            model: 'gemini-3.5-flash-lite',
             input: inputBlocks as never,
             system_instruction:
               'You are a fast, accurate banking document scrutiny analyst. Map verified documentary facts to the master sample output template. Never invent values. Flag unreadable pages, missing totals, or ambiguous categories.',
@@ -769,10 +769,10 @@ Return ONLY valid JSON:
 
       const interaction = await withRetry(() =>
         ai.interactions.create({
-          model: 'gemini-helium',
+          model: 'gemini-3.5-flash-lite',
           input: inputBlocks as never,
           system_instruction: systemInstruction,
-          generation_config: { thinking_level: 'medium' },
+          generation_config: { thinking_level: 'low' },
           store: false,
           response_format: {
             type: 'text',
@@ -899,7 +899,7 @@ ${instruction ? `Additional analyst instruction: ${instruction}` : ''}`;
 
     const interaction = await withRetry(() =>
       ai.interactions.create({
-        model: 'gemini-helium',
+        model: 'gemini-3.5-flash-lite',
         input: inputBlocks as never,
         system_instruction:
           'You are a senior Bangladeshi Islamic banking credit analyst. Write concise, formal, evidence-based memo prose without inventing facts, dates, or figures. State "Not Available" or "Requires Confirmation" when evidence is missing.',
@@ -915,6 +915,46 @@ ${instruction ? `Additional analyst instruction: ${instruction}` : ''}`;
     res.status(formatted.status).json({ error: formatted.message });
   }
 });
+
+// Ensure unknown /api/* routes always return JSON instead of falling through to SPA HTML
+app.all('/api/*', (_req, res) => {
+  res.status(404).json({ error: 'API endpoint not found.' });
+});
+
+// Ensure Express middleware errors (e.g., 413 payload too large, 400 invalid JSON) return JSON instead of HTML
+app.use(
+  (
+    err: { status?: number; statusCode?: number; type?: string; message?: string },
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+  ) => {
+    if (!err) {
+      next();
+      return;
+    }
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
+    if (err.type === 'entity.too.large' || err.status === 413 || err.statusCode === 413) {
+      res.status(413).json({
+        error: 'Uploaded files exceed the maximum request size (50 MB). Try fewer or smaller files.',
+      });
+      return;
+    }
+    if (err.type === 'entity.parse.failed' || err.status === 400 || err.statusCode === 400) {
+      res.status(400).json({ error: 'Invalid JSON request payload.' });
+      return;
+    }
+    if (req.path.startsWith('/api/')) {
+      const status = err.status || err.statusCode || 500;
+      res.status(status).json({ error: err.message || 'Internal server error.' });
+      return;
+    }
+    next(err);
+  }
+);
 
 async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';

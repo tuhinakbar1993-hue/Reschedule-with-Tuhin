@@ -204,6 +204,31 @@ export default function App() {
       userCategory: d.confirmedCategory || d.userCategory,
     }));
 
+  const parseApiJson = async (res: Response, fallbackError: string) => {
+    const rawText = await res.text();
+    const contentType = res.headers.get('content-type') || '';
+    const trimmed = rawText.trim();
+
+    if (trimmed && (contentType.includes('application/json') || trimmed.startsWith('{') || trimmed.startsWith('['))) {
+      try {
+        return JSON.parse(trimmed) as Record<string, unknown>;
+      } catch {
+        // Fall through to descriptive error below
+      }
+    }
+
+    if (res.status === 413) {
+      throw new Error('Request payload is too large. Please upload fewer or smaller files and try again.');
+    }
+    if (res.status === 502 || res.status === 503 || res.status === 504) {
+      throw new Error('The server timed out or was temporarily unavailable. Please try again with fewer files.');
+    }
+    if (!res.ok) {
+      throw new Error(`${fallbackError} (HTTP ${res.status}).`);
+    }
+    throw new Error('The server returned an unexpected non-JSON response. Please refresh and try again.');
+  };
+
   const analyzeDocumentBatch = async (targetDocs: UploadedDocument[]) => {
     if (targetDocs.length === 0) return null;
     const ids = new Set(targetDocs.map((d) => d.id));
@@ -221,9 +246,9 @@ export default function App() {
       }),
     });
 
-    const data = await res.json();
+    const data = await parseApiJson(res, 'Document analysis failed');
     if (!res.ok) {
-      const msg = data?.error || 'Document analysis failed.';
+      const msg = typeof data?.error === 'string' ? data.error : 'Document analysis failed.';
       setDocuments((prev) =>
         prev.map((d) => (ids.has(d.id) ? { ...d, status: 'error', errorMessage: msg } : d))
       );
@@ -325,8 +350,8 @@ export default function App() {
           currentMemo: memo,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || 'Memo synthesis failed.');
+      const data = await parseApiJson(res, 'Memo synthesis failed');
+      if (!res.ok) throw new Error(typeof data?.error === 'string' ? data.error : 'Memo synthesis failed.');
 
       if (data.sampleScrutinySummary && sampleTemplate && !sampleTemplate.aiScrutinySummary) {
         setSampleTemplate((prev) =>
@@ -334,7 +359,11 @@ export default function App() {
         );
       }
 
-      const merged = mergeSynthesizedMemo(memo, data.memo || {}, data.batchUnits);
+      const merged = mergeSynthesizedMemo(
+        memo,
+        ((data.memo as Record<string, unknown> | undefined) || {}),
+        data.batchUnits as { unitA?: 'BDT' | 'Million' | 'Lakh'; unitB?: 'BDT' | 'Million' | 'Lakh' } | undefined
+      );
       const autoChecks = runDeterministicCrossChecks(merged);
       const existingIds = new Set(merged.discrepancies.map((x) => x.id));
       merged.discrepancies = [
@@ -436,8 +465,8 @@ export default function App() {
           sampleBlueprint: buildSampleBlueprintText(sampleTemplate),
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || 'Section regeneration failed.');
+      const data = await parseApiJson(res, 'Section regeneration failed');
+      if (!res.ok) throw new Error(typeof data?.error === 'string' ? data.error : 'Section regeneration failed.');
 
       updateMemo((prev) => ({
         ...prev,
