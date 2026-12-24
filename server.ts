@@ -149,7 +149,114 @@ type ServerUploadFile = {
   base64Data?: string;
   extractedText?: string;
   userCategory?: string;
+  useServerCache?: boolean;
 };
+
+type CachedUploadFile = {
+  id: string;
+  name: string;
+  mimeType: string;
+  base64Data?: string;
+  extractedText?: string;
+  userCategory?: string;
+  updatedAt: number;
+  byteSize: number;
+};
+
+type PendingChunkUpload = {
+  name: string;
+  mimeType: string;
+  field: 'base64Data' | 'extractedText';
+  totalChunks: number;
+  userCategory?: string;
+  chunks: Array<string | undefined>;
+  received: number;
+  updatedAt: number;
+};
+
+const UPLOAD_CACHE_TTL_MS = 60 * 60 * 1000;
+const MAX_CACHE_TOTAL_BYTES = 150 * 1024 * 1024;
+const uploadedFileCache = new Map<string, CachedUploadFile>();
+const pendingChunkUploads = new Map<string, PendingChunkUpload>();
+
+function pruneUploadCache() {
+  const now = Date.now();
+  for (const [id, entry] of uploadedFileCache.entries()) {
+    if (now - entry.updatedAt > UPLOAD_CACHE_TTL_MS) {
+      uploadedFileCache.delete(id);
+    }
+  }
+  for (const [key, pending] of pendingChunkUploads.entries()) {
+    if (now - pending.updatedAt > UPLOAD_CACHE_TTL_MS) {
+      pendingChunkUploads.delete(key);
+    }
+  }
+  let totalBytes = 0;
+  for (const entry of uploadedFileCache.values()) {
+    totalBytes += entry.byteSize;
+  }
+  if (totalBytes > MAX_CACHE_TOTAL_BYTES) {
+    const oldest = Array.from(uploadedFileCache.values()).sort((a, b) => a.updatedAt - b.updatedAt);
+    for (const entry of oldest) {
+      if (totalBytes <= MAX_CACHE_TOTAL_BYTES) break;
+      uploadedFileCache.delete(entry.id);
+      totalBytes -= entry.byteSize;
+    }
+  }
+}
+
+function resolveServerFiles(files: ServerUploadFile[] = []): ServerUploadFile[] {
+  pruneUploadCache();
+  return files.map((f) => {
+    if (!f.id) return f;
+    const cached = uploadedFileCache.get(f.id);
+    if (!cached) return f;
+    cached.updatedAt = Date.now();
+    return {
+      ...f,
+      name: f.name || cached.name,
+      mimeType: f.mimeType || cached.mimeType,
+      userCategory: f.userCategory || cached.userCategory,
+      base64Data: f.base64Data || cached.base64Data,
+      extractedText: f.extractedText || cached.extractedText,
+    };
+  });
+}
+
+function selectFilesForSynthesis(
+  resolvedFiles: ServerUploadFile[],
+  docAnalyses: Array<Record<string, unknown>>
+): ServerUploadFile[] {
+  const analyzedIds = new Set(
+    docAnalyses
+      .filter(
+        (a) =>
+          typeof a.fileId === 'string' &&
+          typeof a.summary === 'string' &&
+          a.summary.trim().length > 20 &&
+          !a.summary.startsWith('Partial scrutiny notice:')
+      )
+      .map((a) => String(a.fileId))
+  );
+
+  const MAX_SYNTH_BINARY_CHARS = 10 * 1024 * 1024;
+  let binaryBudgetUsed = 0;
+  const selected: ServerUploadFile[] = [];
+
+  for (const f of resolvedFiles) {
+    if (f.extractedText && f.extractedText.trim().length > 0) {
+      selected.push({ ...f, base64Data: undefined });
+      continue;
+    }
+    if (f.base64Data && !analyzedIds.has(f.id || '')) {
+      if (binaryBudgetUsed + f.base64Data.length <= MAX_SYNTH_BINARY_CHARS) {
+        binaryBudgetUsed += f.base64Data.length;
+        selected.push(f);
+      }
+    }
+  }
+  return selected;
+}
 
 type SampleTemplateInput = {
   fileName?: string;
@@ -303,6 +410,109 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, hasKey: Boolean(process.env.GEMINI_API_KEY) });
 });
 
+app.post('/api/documents/upload-chunk', (req, res) => {
+  try {
+    pruneUploadCache();
+    const {
+      fileId,
+      name,
+      mimeType,
+      field = 'base64Data',
+      chunkIndex,
+      totalChunks,
+      data,
+      userCategory,
+    } = req.body as {
+      fileId?: string;
+      name?: string;
+      mimeType?: string;
+      field?: 'base64Data' | 'extractedText';
+      chunkIndex?: number;
+      totalChunks?: number;
+      data?: string;
+      userCategory?: string;
+    };
+
+    if (
+      !fileId ||
+      typeof fileId !== 'string' ||
+      typeof chunkIndex !== 'number' ||
+      typeof totalChunks !== 'number' ||
+      totalChunks < 1 ||
+      chunkIndex < 0 ||
+      chunkIndex >= totalChunks ||
+      typeof data !== 'string'
+    ) {
+      res.status(400).json({ error: 'Invalid upload chunk payload.' });
+      return;
+    }
+
+    const safeField: 'base64Data' | 'extractedText' =
+      field === 'extractedText' ? 'extractedText' : 'base64Data';
+    const pendingKey = `${fileId}:${safeField}`;
+
+    let pending = pendingChunkUploads.get(pendingKey);
+    if (!pending || pending.totalChunks !== totalChunks) {
+      pending = {
+        name: name || fileId,
+        mimeType: mimeType || 'application/octet-stream',
+        field: safeField,
+        totalChunks,
+        userCategory,
+        chunks: new Array<string | undefined>(totalChunks),
+        received: 0,
+        updatedAt: Date.now(),
+      };
+      pendingChunkUploads.set(pendingKey, pending);
+    }
+
+    if (pending.chunks[chunkIndex] === undefined) {
+      pending.received += 1;
+    }
+    pending.chunks[chunkIndex] = data;
+    pending.updatedAt = Date.now();
+
+    if (pending.received < pending.totalChunks) {
+      res.json({ ok: true, complete: false, fileId, received: pending.received, totalChunks });
+      return;
+    }
+
+    const assembled = pending.chunks.join('');
+    pendingChunkUploads.delete(pendingKey);
+
+    const existing = uploadedFileCache.get(fileId);
+    const updated: CachedUploadFile = {
+      id: fileId,
+      name: name || pending.name || existing?.name || fileId,
+      mimeType: mimeType || pending.mimeType || existing?.mimeType || 'application/octet-stream',
+      userCategory: userCategory || pending.userCategory || existing?.userCategory,
+      base64Data: safeField === 'base64Data' ? assembled : existing?.base64Data,
+      extractedText: safeField === 'extractedText' ? assembled : existing?.extractedText,
+      updatedAt: Date.now(),
+      byteSize:
+        (safeField === 'base64Data' ? assembled.length : existing?.base64Data?.length || 0) +
+        (safeField === 'extractedText' ? assembled.length : existing?.extractedText?.length || 0),
+    };
+    uploadedFileCache.set(fileId, updated);
+    pruneUploadCache();
+
+    res.json({ ok: true, complete: true, fileId });
+  } catch (err) {
+    const formatted = formatApiError(err);
+    res.status(formatted.status).json({ error: formatted.message });
+  }
+});
+
+app.delete('/api/documents/cache/:fileId', (req, res) => {
+  const { fileId } = req.params;
+  if (fileId) {
+    uploadedFileCache.delete(fileId);
+    pendingChunkUploads.delete(`${fileId}:base64Data`);
+    pendingChunkUploads.delete(`${fileId}:extractedText`);
+  }
+  res.json({ ok: true });
+});
+
 app.post('/api/sample/scrutinize', async (req, res) => {
   try {
     const { sampleTemplateProfile } = req.body as {
@@ -335,6 +545,7 @@ app.post('/api/documents/analyze', async (req, res) => {
       return;
     }
 
+    const resolvedFiles = resolveServerFiles(files);
     const ai = getGeminiClient();
 
     // Prioritize sample output scrutiny first when a sample template is provided without an AI briefing yet
@@ -353,7 +564,7 @@ app.post('/api/documents/analyze', async (req, res) => {
     );
 
     // Bulk parallel batch scrutiny across all uploaded documents (up to 6 concurrent)
-    const results = await mapWithConcurrency(files, 6, async (file) => {
+    const results = await mapWithConcurrency(resolvedFiles, 6, async (file) => {
       try {
         const prompt = `You are a senior Bangladeshi Islamic banking credit analyst scrutinizing supporting document "${file.name}" for the master output template above.
 
@@ -492,6 +703,12 @@ app.post('/api/memo/synthesize', async (req, res) => {
       sampleBlueprint?: string;
       currentMemo?: Record<string, unknown>;
     };
+
+    const resolvedFiles = resolveServerFiles(files);
+    const synthesisFiles = selectFilesForSynthesis(
+      resolvedFiles,
+      Array.isArray(docAnalyses) ? docAnalyses : []
+    );
 
     const ai = getGeminiClient();
 
@@ -763,8 +980,8 @@ Return ONLY valid JSON:
 
     const runBatch = async (prompt: string) => {
       const inputBlocks =
-        files.length > 0
-          ? buildInputBlocks(files, prompt, masterTemplateText)
+        synthesisFiles.length > 0
+          ? buildInputBlocks(synthesisFiles, prompt, masterTemplateText)
           : [{ type: 'text', text: `${masterTemplateText}\n\n${prompt}` }];
 
       const interaction = await withRetry(() =>
@@ -893,8 +1110,10 @@ ${JSON.stringify({
 
 ${instruction ? `Additional analyst instruction: ${instruction}` : ''}`;
 
-    const inputBlocks = files && files.length > 0
-      ? buildInputBlocks(files, prompt, masterTemplateText)
+    const resolvedFiles = resolveServerFiles(files || []);
+    const regenFiles = resolvedFiles.filter((f) => f.extractedText && f.extractedText.trim().length > 0);
+    const inputBlocks = regenFiles.length > 0
+      ? buildInputBlocks(regenFiles, prompt, masterTemplateText)
       : [{ type: 'text', text: `${masterTemplateText}\n\n${prompt}` }];
 
     const interaction = await withRetry(() =>
@@ -939,7 +1158,7 @@ app.use(
     }
     if (err.type === 'entity.too.large' || err.status === 413 || err.statusCode === 413) {
       res.status(413).json({
-        error: 'Uploaded files exceed the maximum request size (50 MB). Try fewer or smaller files.',
+        error: 'Upload chunk exceeded the server limit. Please try again with a smaller file.',
       });
       return;
     }

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   LayoutDashboard,
   Upload,
@@ -96,6 +96,7 @@ export default function App() {
     loadSampleTemplate()
   );
   const [documents, setDocuments] = useState<UploadedDocument[]>(() => loadDocsMetaSession());
+  const uploadedCacheIdsRef = useRef<Set<string>>(new Set());
   const [memo, setMemo] = useState<ReschedulingMemoData>(
     () => loadMemoSession() || createEmptyMemo()
   );
@@ -174,12 +175,18 @@ export default function App() {
 
   const handleRemoveDoc = (id: string) => {
     setDocuments((prev) => prev.filter((d) => d.id !== id));
+    if (uploadedCacheIdsRef.current.has(id)) {
+      uploadedCacheIdsRef.current.delete(id);
+      void fetch(`/api/documents/cache/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+    }
   };
 
   const handleReplaceDoc = async (id: string, file: File) => {
     const existing = documents.find((d) => d.id === id);
     const others = documents.filter((d) => d.id !== id);
     const parsed = await parseUploadedFile(file, others, existing?.userCategory);
+    uploadedCacheIdsRef.current.delete(id);
+    void fetch(`/api/documents/cache/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
     setDocuments((prev) => prev.map((d) => (d.id === id ? parsed : d)));
     setStatusNotice({ type: 'success', message: `Replaced with "${file.name}".` });
   };
@@ -194,15 +201,74 @@ export default function App() {
     );
   };
 
-  const preparePayloadFiles = (docs: UploadedDocument[]) =>
-    docs.map((d) => ({
+  const UPLOAD_CHUNK_CHARS = 900 * 1024;
+
+  const uploadFieldInChunks = async (
+    doc: UploadedDocument,
+    field: 'base64Data' | 'extractedText',
+    payload: string
+  ) => {
+    const totalChunks = Math.max(1, Math.ceil(payload.length / UPLOAD_CHUNK_CHARS));
+    for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
+      const start = chunkIndex * UPLOAD_CHUNK_CHARS;
+      const chunk = payload.slice(start, start + UPLOAD_CHUNK_CHARS);
+      const res = await fetch('/api/documents/upload-chunk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fileId: doc.id,
+          name: doc.name,
+          mimeType: doc.mimeType,
+          field,
+          chunkIndex,
+          totalChunks,
+          data: chunk,
+          userCategory: doc.confirmedCategory || doc.userCategory,
+        }),
+      });
+      const data = await parseApiJson(res, `Failed to upload "${doc.name}"`);
+      if (!res.ok) {
+        throw new Error(
+          typeof data?.error === 'string' ? data.error : `Failed to upload "${doc.name}".`
+        );
+      }
+    }
+  };
+
+  const ensureDocUploadedToCache = async (doc: UploadedDocument) => {
+    if (uploadedCacheIdsRef.current.has(doc.id)) return;
+    const hasBinary = Boolean(doc.base64Data);
+    const hasLargeText = Boolean(doc.extractedText && doc.extractedText.length > 150 * 1024);
+    if (!hasBinary && !hasLargeText) return;
+
+    if (doc.base64Data) {
+      await uploadFieldInChunks(doc, 'base64Data', doc.base64Data);
+    }
+    if (doc.extractedText && doc.extractedText.length > 150 * 1024) {
+      await uploadFieldInChunks(doc, 'extractedText', doc.extractedText);
+    }
+    uploadedCacheIdsRef.current.add(doc.id);
+  };
+
+  const buildLightPayloadFile = (d: UploadedDocument) => {
+    const useCache =
+      uploadedCacheIdsRef.current.has(d.id) ||
+      Boolean(d.base64Data) ||
+      Boolean(d.extractedText && d.extractedText.length > 150 * 1024);
+    return {
       id: d.id,
       name: d.name,
       mimeType: d.mimeType,
-      base64Data: d.base64Data,
-      extractedText: d.extractedText,
+      useServerCache: useCache,
+      extractedText:
+        !useCache && d.extractedText && d.extractedText.length <= 150 * 1024
+          ? d.extractedText
+          : undefined,
       userCategory: d.confirmedCategory || d.userCategory,
-    }));
+    };
+  };
+
+  const preparePayloadFiles = (docs: UploadedDocument[]) => docs.map(buildLightPayloadFile);
 
   const parseApiJson = async (res: Response, fallbackError: string) => {
     const rawText = await res.text();
@@ -229,6 +295,43 @@ export default function App() {
     throw new Error('The server returned an unexpected non-JSON response. Please refresh and try again.');
   };
 
+  const applyAnalysisMatch = (d: UploadedDocument, match: Record<string, unknown>): UploadedDocument => {
+    const detected = String(match.detectedCategory || '') as DocumentCategory;
+    const validCat = DOCUMENT_CATEGORIES.some((c) => c.id === detected)
+      ? detected
+      : 'Unclassified / Needs Confirmation';
+    return {
+      ...d,
+      status: 'analyzed',
+      detectedCategory: validCat,
+      confidence: typeof match.confidence === 'number' ? match.confidence : undefined,
+      needsCategoryConfirmation: Boolean(match.needsCategoryConfirmation),
+      documentDate: match.documentDate ? String(match.documentDate) : undefined,
+      pageCountDetected: match.pageCountDetected ? String(match.pageCountDetected) : undefined,
+      relevantPages: Array.isArray(match.relevantPages)
+        ? match.relevantPages.map(String)
+        : undefined,
+      customerName: match.customerName ? String(match.customerName) : undefined,
+      accountNumbers: Array.isArray(match.accountNumbers)
+        ? match.accountNumbers.map(String)
+        : undefined,
+      branchName: match.branchName ? String(match.branchName) : undefined,
+      currencyUnitDetected: match.currencyUnitDetected
+        ? String(match.currencyUnitDetected)
+        : undefined,
+      keyFinancialFindings: Array.isArray(match.keyFinancialFindings)
+        ? (match.keyFinancialFindings as UploadedDocument['keyFinancialFindings'])
+        : [],
+      missingOrUnreadable: Array.isArray(match.missingOrUnreadable)
+        ? match.missingOrUnreadable.map(String)
+        : [],
+      summary: match.summary ? String(match.summary) : undefined,
+      multiSectionRelevance: Array.isArray(match.multiSectionRelevance)
+        ? match.multiSectionRelevance.map(String)
+        : undefined,
+    };
+  };
+
   const analyzeDocumentBatch = async (targetDocs: UploadedDocument[]) => {
     if (targetDocs.length === 0) return null;
     const ids = new Set(targetDocs.map((d) => d.id));
@@ -236,73 +339,83 @@ export default function App() {
       prev.map((d) => (ids.has(d.id) ? { ...d, status: 'analyzing', errorMessage: undefined } : d))
     );
 
-    const res = await fetch('/api/documents/analyze', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        files: preparePayloadFiles(targetDocs),
-        sampleTemplateProfile: stripSampleTemplateMedia(sampleTemplate),
-        sampleBlueprint: buildSampleBlueprintText(sampleTemplate),
-      }),
-    });
+    const allResults: Array<Record<string, unknown>> = [];
+    const CONCURRENCY = 3;
+    let nextIdx = 0;
+    let capturedScrutiny = sampleTemplate?.aiScrutinySummary || '';
+    let firstFatalError: Error | null = null;
 
-    const data = await parseApiJson(res, 'Document analysis failed');
-    if (!res.ok) {
-      const msg = typeof data?.error === 'string' ? data.error : 'Document analysis failed.';
-      setDocuments((prev) =>
-        prev.map((d) => (ids.has(d.id) ? { ...d, status: 'error', errorMessage: msg } : d))
-      );
-      throw new Error(msg);
-    }
+    const analyzeOne = async (doc: UploadedDocument) => {
+      try {
+        await ensureDocUploadedToCache(doc);
+        const res = await fetch('/api/documents/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            files: [buildLightPayloadFile(doc)],
+            sampleTemplateProfile: stripSampleTemplateMedia(
+              sampleTemplate && capturedScrutiny
+                ? { ...sampleTemplate, aiScrutinySummary: capturedScrutiny }
+                : sampleTemplate
+            ),
+            sampleBlueprint: buildSampleBlueprintText(sampleTemplate),
+          }),
+        });
 
-    if (data.sampleScrutinySummary && sampleTemplate && !sampleTemplate.aiScrutinySummary) {
-      setSampleTemplate((prev) =>
-        prev ? { ...prev, aiScrutinySummary: String(data.sampleScrutinySummary) } : prev
-      );
-    }
+        const data = await parseApiJson(res, `Analysis failed for "${doc.name}"`);
+        if (!res.ok) {
+          const msg =
+            typeof data?.error === 'string' ? data.error : `Document analysis failed for "${doc.name}".`;
+          if (res.status === 403) {
+            firstFatalError = new Error(msg);
+          }
+          setDocuments((prev) =>
+            prev.map((d) => (d.id === doc.id ? { ...d, status: 'error', errorMessage: msg } : d))
+          );
+          return;
+        }
 
-    const resultList = (data.results || []) as Array<Record<string, unknown>>;
-    setDocuments((prev) =>
-      prev.map((d) => {
-        const match = resultList.find((r) => r.fileId === d.id);
-        if (!match) return d;
-        const detected = String(match.detectedCategory || '') as DocumentCategory;
-        const validCat = DOCUMENT_CATEGORIES.some((c) => c.id === detected)
-          ? detected
-          : 'Unclassified / Needs Confirmation';
-        return {
-          ...d,
-          status: 'analyzed',
-          detectedCategory: validCat,
-          confidence: typeof match.confidence === 'number' ? match.confidence : undefined,
-          needsCategoryConfirmation: Boolean(match.needsCategoryConfirmation),
-          documentDate: match.documentDate ? String(match.documentDate) : undefined,
-          pageCountDetected: match.pageCountDetected ? String(match.pageCountDetected) : undefined,
-          relevantPages: Array.isArray(match.relevantPages)
-            ? match.relevantPages.map(String)
-            : undefined,
-          customerName: match.customerName ? String(match.customerName) : undefined,
-          accountNumbers: Array.isArray(match.accountNumbers)
-            ? match.accountNumbers.map(String)
-            : undefined,
-          branchName: match.branchName ? String(match.branchName) : undefined,
-          currencyUnitDetected: match.currencyUnitDetected
-            ? String(match.currencyUnitDetected)
-            : undefined,
-          keyFinancialFindings: Array.isArray(match.keyFinancialFindings)
-            ? (match.keyFinancialFindings as UploadedDocument['keyFinancialFindings'])
-            : [],
-          missingOrUnreadable: Array.isArray(match.missingOrUnreadable)
-            ? match.missingOrUnreadable.map(String)
-            : [],
-          summary: match.summary ? String(match.summary) : undefined,
-          multiSectionRelevance: Array.isArray(match.multiSectionRelevance)
-            ? match.multiSectionRelevance.map(String)
-            : undefined,
-        };
+        if (data.sampleScrutinySummary && sampleTemplate && !capturedScrutiny) {
+          capturedScrutiny = String(data.sampleScrutinySummary);
+          setSampleTemplate((prev) =>
+            prev ? { ...prev, aiScrutinySummary: capturedScrutiny } : prev
+          );
+        }
+
+        const resultList = (data.results || []) as Array<Record<string, unknown>>;
+        const match = resultList.find((r) => r.fileId === doc.id) || resultList[0];
+        if (match) {
+          allResults.push(match);
+          setDocuments((prev) => prev.map((d) => (d.id === doc.id ? applyAnalysisMatch(d, match) : d)));
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : `Failed to analyze "${doc.name}".`;
+        setDocuments((prev) =>
+          prev.map((d) => (d.id === doc.id ? { ...d, status: 'error', errorMessage: msg } : d))
+        );
+        if (!firstFatalError && targetDocs.length === 1) {
+          firstFatalError = new Error(msg);
+        }
+      }
+    };
+
+    const workerCount = Math.max(1, Math.min(CONCURRENCY, targetDocs.length));
+    await Promise.all(
+      Array.from({ length: workerCount }, async () => {
+        while (true) {
+          if (firstFatalError) break;
+          const idx = nextIdx++;
+          if (idx >= targetDocs.length) break;
+          await analyzeOne(targetDocs[idx]);
+        }
       })
     );
-    return resultList;
+
+    if (firstFatalError) throw firstFatalError;
+    if (allResults.length === 0 && targetDocs.length > 0) {
+      throw new Error('Could not analyze the uploaded documents. Please try again.');
+    }
+    return allResults;
   };
 
   const handleSynthesizeMemo = async (overrideAnalyses?: Array<Record<string, unknown>>) => {
@@ -510,6 +623,10 @@ export default function App() {
   };
 
   const handleResetCase = () => {
+    uploadedCacheIdsRef.current.forEach((id) => {
+      void fetch(`/api/documents/cache/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+    });
+    uploadedCacheIdsRef.current.clear();
     clearAllSession();
     setDocuments([]);
     setMemo(createEmptyMemo());

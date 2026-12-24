@@ -121,13 +121,69 @@ export async function parseUploadedFile(
 
   // PDF & Images -> encode base64 for direct multimodal Gemini OCR + table reading
   if (ext === 'pdf' || ext === 'jpg' || ext === 'jpeg' || ext === 'png') {
+    if (ext === 'jpg' || ext === 'jpeg' || ext === 'png') {
+      const optimized = await optimizeImageForOcr(file, mimeType, buffer);
+      baseDoc.base64Data = optimized.base64;
+      baseDoc.mimeType = optimized.mimeType;
+      baseDoc.previewDataUrl = `data:${optimized.mimeType};base64,${optimized.base64}`;
+      return baseDoc;
+    }
     const b64 = arrayBufferToBase64(buffer);
     baseDoc.base64Data = b64;
-    if (ext === 'jpg' || ext === 'jpeg' || ext === 'png') {
-      baseDoc.previewDataUrl = `data:${mimeType};base64,${b64}`;
-    }
     return baseDoc;
   }
 
   return baseDoc;
+}
+
+async function optimizeImageForOcr(
+  file: File,
+  mimeType: string,
+  originalBuffer: ArrayBuffer
+): Promise<{ base64: string; mimeType: string }> {
+  const MAX_RAW_BYTES = 800 * 1024;
+  const MAX_DIMENSION = 1600;
+  const originalBase64 = arrayBufferToBase64(originalBuffer);
+
+  if (file.size <= MAX_RAW_BYTES || typeof document === 'undefined') {
+    return { base64: originalBase64, mimeType };
+  }
+
+  try {
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Image decode failed'));
+        el.src = objectUrl;
+      });
+
+      const scale = Math.min(1, MAX_DIMENSION / Math.max(img.width || 1, img.height || 1));
+      const targetW = Math.max(1, Math.round(img.width * scale));
+      const targetH = Math.max(1, Math.round(img.height * scale));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return { base64: originalBase64, mimeType };
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, targetW, targetH);
+      ctx.drawImage(img, 0, 0, targetW, targetH);
+
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+      const commaIdx = dataUrl.indexOf(',');
+      const compressedBase64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : '';
+      if (compressedBase64 && compressedBase64.length < originalBase64.length) {
+        return { base64: compressedBase64, mimeType: 'image/jpeg' };
+      }
+      return { base64: originalBase64, mimeType };
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  } catch {
+    return { base64: originalBase64, mimeType };
+  }
 }
