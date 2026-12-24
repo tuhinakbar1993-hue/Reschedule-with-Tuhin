@@ -304,18 +304,30 @@ function buildOfficialHeader(
   return new Header({ children: [headerTable] });
 }
 
-function buildOfficialFooter(): Footer {
+function buildOfficialFooter(sampleProfile?: SampleDocxProfile | null): Footer {
+  const customFooter =
+    sampleProfile?.footerLines && sampleProfile.footerLines.length > 0
+      ? sampleProfile.footerLines
+          .filter((ln) => !/^page\s+\d+(\s+of\s+\d+)?$/i.test(ln.trim()))
+          .slice(0, 2)
+          .join(' | ')
+      : '';
+  const runs: TextRun[] = [];
+  if (customFooter) {
+    runs.push(new TextRun({ text: `${customFooter}   `, font: FONT, size: 16 }));
+  }
+  runs.push(
+    new TextRun({ text: 'Page ', font: FONT, size: 18 }),
+    new TextRun({ children: [PageNumber.CURRENT], font: FONT, size: 18, bold: true }),
+    new TextRun({ text: ' of ', font: FONT, size: 18 }),
+    new TextRun({ children: [PageNumber.TOTAL_PAGES], font: FONT, size: 18, bold: true })
+  );
   return new Footer({
     children: [
       new Paragraph({
         alignment: AlignmentType.RIGHT,
         spacing: { before: 40, after: 0 },
-        children: [
-          new TextRun({ text: 'Page ', font: FONT, size: 18 }),
-          new TextRun({ children: [PageNumber.CURRENT], font: FONT, size: 18, bold: true }),
-          new TextRun({ text: ' of ', font: FONT, size: 18 }),
-          new TextRun({ children: [PageNumber.TOTAL_PAGES], font: FONT, size: 18, bold: true }),
-        ],
+        children: runs,
       }),
     ],
   });
@@ -363,16 +375,14 @@ export async function generateReschedulingDocx(
   const marFooter = sampleProfile?.margins.footer ?? 320;
   CONTENT_WIDTH = Math.max(7200, pageW - marLeft - marRight);
 
-  const [defaultLogoBytes, defaultBismillahBytes] = await Promise.all([
-    fetchImageBytes('/assets/extracted/sib_logo.jpg'),
-    fetchImageBytes('/assets/extracted/bismillah.jpg'),
+  const [logoBytes, bismillahBytes] = await Promise.all([
+    sampleProfile?.logoBase64
+      ? Promise.resolve(dataUrlToUint8Array(sampleProfile.logoBase64))
+      : fetchImageBytes('/assets/extracted/sib_logo.jpg'),
+    sampleProfile?.secondaryMediaBase64
+      ? Promise.resolve(dataUrlToUint8Array(sampleProfile.secondaryMediaBase64))
+      : fetchImageBytes('/assets/extracted/bismillah.jpg'),
   ]);
-  const logoBytes = sampleProfile?.logoBase64
-    ? dataUrlToUint8Array(sampleProfile.logoBase64)
-    : defaultLogoBytes;
-  const bismillahBytes = sampleProfile?.secondaryMediaBase64
-    ? dataUrlToUint8Array(sampleProfile.secondaryMediaBase64)
-    : defaultBismillahBytes;
 
   const liabTotals = getLiabilityTotals(memo);
   const cibTotals = getCibTotals(memo);
@@ -2114,7 +2124,7 @@ export async function generateReschedulingDocx(
           default: buildOfficialHeader(logoBytes, bismillahBytes, memo.header.memoTag, sampleProfile),
         },
         footers: {
-          default: buildOfficialFooter(),
+          default: buildOfficialFooter(sampleProfile),
         },
         children,
       },

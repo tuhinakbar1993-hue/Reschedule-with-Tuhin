@@ -4,11 +4,26 @@ import {
   ReschedulingMemoData,
 } from '../types/memo';
 
+const MISSING_MARKER_RE = /^(not\s+available|requires?\s+confirmation|subject\s+to\s+(branch\s+)?confirmation|not\s+provided|n\/?a)$/i;
+
+export function isMissingMarker(raw: string | undefined | null): boolean {
+  if (!raw) return false;
+  const s = String(raw).trim();
+  return MISSING_MARKER_RE.test(s) || /requires?\s+confirmation|not\s+available/i.test(s);
+}
+
 export function parseNumeric(raw: string | number | undefined | null): number | null {
   if (raw === undefined || raw === null) return null;
   if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
   const s = String(raw).trim();
-  if (!s || s === '-' || s === '—' || s.toLowerCase() === 'nil' || s.toLowerCase() === 'not provided') {
+  if (
+    !s ||
+    s === '-' ||
+    s === '—' ||
+    s.toLowerCase() === 'nil' ||
+    MISSING_MARKER_RE.test(s) ||
+    isMissingMarker(s)
+  ) {
     return null;
   }
   const isParenNeg = /^\(.*\)$/.test(s);
@@ -30,13 +45,16 @@ export function formatMillion(val: number | null | undefined): string {
 
 /**
  * Converts a raw monetary string into Million BDT (4 decimals) based on detected unit.
+ * Preserves explicit "Not Available" / "Requires Confirmation" markers instead of wiping them.
  */
 export function convertToMillionBDT(
   raw: string | undefined | null,
   unit: 'BDT' | 'Million' | 'Lakh' = 'BDT'
 ): string {
   if (!raw || !raw.trim()) return '';
-  const n = parseNumeric(raw);
+  const trimmed = raw.trim();
+  if (isMissingMarker(trimmed)) return trimmed;
+  const n = parseNumeric(trimmed);
   if (n === null) return '';
   if (unit === 'Million') return formatMillion(n);
   if (unit === 'Lakh') return formatMillion(n / 10);
@@ -68,141 +86,146 @@ function sumStrings(values: Array<string | undefined | null>): { total: number; 
 
 /**
  * Normalizes AI-extracted raw monetary values across the entire memo into Million BDT (4 decimals).
+ * Supports independent per-batch units so parallel synthesis batches never collide on unit conversion.
  */
 export function normalizeSynthesizedMemoToMillion(
   memo: ReschedulingMemoData,
-  unit: 'BDT' | 'Million' | 'Lakh'
+  unit: 'BDT' | 'Million' | 'Lakh',
+  batchUnits?: { unitA?: 'BDT' | 'Million' | 'Lakh'; unitB?: 'BDT' | 'Million' | 'Lakh' }
 ): ReschedulingMemoData {
-  const conv = (v: string) => convertToMillionBDT(v, unit);
+  const unitA = batchUnits?.unitA || unit;
+  const unitB = batchUnits?.unitB || unit;
+  const convA = (v: string) => convertToMillionBDT(v, unitA);
+  const convB = (v: string) => convertToMillionBDT(v, unitB);
   const next: ReschedulingMemoData = structuredClone(memo);
   next.inputMonetaryUnit = 'Million';
 
   // Main table (note: gestation rent, uncharged profit IBB, repayment RSD remain strictly blank)
-  next.mainTable.limitOriginal = conv(next.mainTable.limitOriginal);
-  next.mainTable.limitRsd = conv(next.mainTable.limitRsd);
-  next.mainTable.principalOS = conv(next.mainTable.principalOS);
-  next.mainTable.principalRsd = conv(next.mainTable.principalRsd);
-  next.mainTable.chargesOS = conv(next.mainTable.chargesOS);
-  next.mainTable.chargesRsd = conv(next.mainTable.chargesRsd);
+  next.mainTable.limitOriginal = convA(next.mainTable.limitOriginal);
+  next.mainTable.limitRsd = convA(next.mainTable.limitRsd);
+  next.mainTable.principalOS = convA(next.mainTable.principalOS);
+  next.mainTable.principalRsd = convA(next.mainTable.principalRsd);
+  next.mainTable.chargesOS = convA(next.mainTable.chargesOS);
+  next.mainTable.chargesRsd = convA(next.mainTable.chargesRsd);
   next.mainTable.gestationRentOS = '';
   next.mainTable.gestationRentRsd = '';
-  next.mainTable.chargedProfitOS = conv(next.mainTable.chargedProfitOS);
-  next.mainTable.chargedProfitRsd = conv(next.mainTable.chargedProfitRsd);
-  next.mainTable.compensationOS = conv(next.mainTable.compensationOS);
-  next.mainTable.compensationRsd = conv(next.mainTable.compensationRsd);
-  next.mainTable.unchargedCompensationOS = conv(next.mainTable.unchargedCompensationOS);
-  next.mainTable.unchargedCompensationRsd = conv(next.mainTable.unchargedCompensationRsd);
+  next.mainTable.chargedProfitOS = convA(next.mainTable.chargedProfitOS);
+  next.mainTable.chargedProfitRsd = convA(next.mainTable.chargedProfitRsd);
+  next.mainTable.compensationOS = convA(next.mainTable.compensationOS);
+  next.mainTable.compensationRsd = convA(next.mainTable.compensationRsd);
+  next.mainTable.unchargedCompensationOS = convA(next.mainTable.unchargedCompensationOS);
+  next.mainTable.unchargedCompensationRsd = convA(next.mainTable.unchargedCompensationRsd);
   next.mainTable.unchargedProfitIBBOS = '';
   next.mainTable.unchargedProfitIBBRsd = '';
-  next.mainTable.repaymentTillDateOS = conv(next.mainTable.repaymentTillDateOS);
+  next.mainTable.repaymentTillDateOS = convA(next.mainTable.repaymentTillDateOS);
   next.mainTable.repaymentTillDateRsd = '';
-  next.mainTable.grandTotalOS = conv(next.mainTable.grandTotalOS);
-  next.mainTable.grandTotalRsd = conv(next.mainTable.grandTotalRsd);
-  next.mainTable.securityMV = conv(next.mainTable.securityMV);
-  next.mainTable.securityFSV = conv(next.mainTable.securityFSV);
+  next.mainTable.grandTotalOS = convA(next.mainTable.grandTotalOS);
+  next.mainTable.grandTotalRsd = convA(next.mainTable.grandTotalRsd);
+  next.mainTable.securityMV = convA(next.mainTable.securityMV);
+  next.mainTable.securityFSV = convA(next.mainTable.securityFSV);
 
   // Down payment
-  next.downPayment.requiredAmount = conv(next.downPayment.requiredAmount);
-  next.downPayment.paidAmount = conv(next.downPayment.paidAmount);
-  next.downPayment.basisAmountForPercent = conv(next.downPayment.basisAmountForPercent);
+  next.downPayment.requiredAmount = convA(next.downPayment.requiredAmount);
+  next.downPayment.paidAmount = convA(next.downPayment.paidAmount);
+  next.downPayment.basisAmountForPercent = convA(next.downPayment.basisAmountForPercent);
 
-  // Liability position
+  // Liability position (Batch A)
   next.liabilityPositions = next.liabilityPositions.map((row) => ({
     ...row,
-    limit: conv(row.limit),
-    outstanding: conv(row.outstanding),
-    overdue: conv(row.overdue),
-    recovery: conv(row.recovery),
+    limit: convA(row.limit),
+    outstanding: convA(row.outstanding),
+    overdue: convA(row.overdue),
+    recovery: convA(row.recovery),
   }));
 
-  // CIB
+  // CIB (Batch A)
   for (const k of CIB_STATUS_ROWS) {
     const r = next.cib.rows[k];
     if (r) {
-      r.sibBorrower = conv(r.sibBorrower);
-      r.sibGuarantor = conv(r.sibGuarantor);
-      r.otherBorrower = conv(r.otherBorrower);
-      r.otherGuarantor = conv(r.otherGuarantor);
+      r.sibBorrower = convA(r.sibBorrower);
+      r.sibGuarantor = convA(r.sibGuarantor);
+      r.otherBorrower = convA(r.otherBorrower);
+      r.otherGuarantor = convA(r.otherGuarantor);
     }
   }
 
-  // Legal Actions
-  next.legalActions = next.legalActions.map((r) => ({ ...r, amount: conv(r.amount) }));
+  // Legal Actions (Batch A)
+  next.legalActions = next.legalActions.map((r) => ({ ...r, amount: convA(r.amount) }));
 
-  // Primary Security
-  next.primarySecurity.stockValue = conv(next.primarySecurity.stockValue);
-  next.primarySecurity.machineryValue = conv(next.primarySecurity.machineryValue);
-  next.primarySecurity.assignmentBillsValue = conv(next.primarySecurity.assignmentBillsValue);
-  next.primarySecurity.marginValue = conv(next.primarySecurity.marginValue);
+  // Primary Security (Batch A)
+  next.primarySecurity.stockValue = convA(next.primarySecurity.stockValue);
+  next.primarySecurity.machineryValue = convA(next.primarySecurity.machineryValue);
+  next.primarySecurity.assignmentBillsValue = convA(next.primarySecurity.assignmentBillsValue);
+  next.primarySecurity.marginValue = convA(next.primarySecurity.marginValue);
 
-  // Valuation rows
+  // Valuation rows (Batch A)
   next.valuationRows = next.valuationRows.map((v) => ({
     ...v,
-    origBranchMV: conv(v.origBranchMV),
-    origBranchFSV: conv(v.origBranchFSV),
-    origSurveyorMV: conv(v.origSurveyorMV),
-    origSurveyorFSV: conv(v.origSurveyorFSV),
-    presBranchMV: conv(v.presBranchMV),
-    presBranchFSV: conv(v.presBranchFSV),
-    presSurveyorMV: conv(v.presSurveyorMV),
-    presSurveyorFSV: conv(v.presSurveyorFSV),
-    presAvcMV: conv(v.presAvcMV),
-    presAvcFSV: conv(v.presAvcFSV),
+    origBranchMV: convA(v.origBranchMV),
+    origBranchFSV: convA(v.origBranchFSV),
+    origSurveyorMV: convA(v.origSurveyorMV),
+    origSurveyorFSV: convA(v.origSurveyorFSV),
+    presBranchMV: convA(v.presBranchMV),
+    presBranchFSV: convA(v.presBranchFSV),
+    presSurveyorMV: convA(v.presSurveyorMV),
+    presSurveyorFSV: convA(v.presSurveyorFSV),
+    presAvcMV: convA(v.presAvcMV),
+    presAvcFSV: convA(v.presAvcFSV),
   }));
 
-  // Financials
+  // Financials (Batch B)
   next.financials.summary = next.financials.summary.map((s) => ({
     ...s,
-    grossSales: conv(s.grossSales),
-    grossProfit: conv(s.grossProfit),
-    netProfit: conv(s.netProfit),
-    totalAsset: conv(s.totalAsset),
-    totalLiabilities: conv(s.totalLiabilities),
-    netWorth: conv(s.netWorth),
+    grossSales: convB(s.grossSales),
+    grossProfit: convB(s.grossProfit),
+    netProfit: convB(s.netProfit),
+    totalAsset: convB(s.totalAsset),
+    totalLiabilities: convB(s.totalLiabilities),
+    netWorth: convB(s.netWorth),
   }));
 
   const bs = next.financials.balanceSheet;
   (Object.keys(bs) as Array<keyof typeof bs>).forEach((key) => {
-    bs[key] = conv(bs[key]);
+    bs[key] = convB(bs[key]);
   });
 
   const is = next.financials.incomeStatement;
   (Object.keys(is) as Array<keyof typeof is>).forEach((key) => {
-    is[key] = is[key].map((v) => conv(v));
+    is[key] = is[key].map((v) => convB(v));
   });
 
   const cf = next.financials.cashFlow;
   (Object.keys(cf) as Array<keyof typeof cf>).forEach((key) => {
-    cf[key] = cf[key].map((v) => conv(v));
+    cf[key] = cf[key].map((v) => convB(v));
   });
 
-  // Projected Financials
+  // Projected Financials (Batch B)
   next.projectedFinancials.summary = next.projectedFinancials.summary.map((s) => ({
     ...s,
-    grossSales: conv(s.grossSales),
-    grossProfit: conv(s.grossProfit),
-    netProfit: conv(s.netProfit),
-    totalAsset: conv(s.totalAsset),
-    totalLiabilities: conv(s.totalLiabilities),
-    netWorth: conv(s.netWorth),
+    grossSales: convB(s.grossSales),
+    grossProfit: convB(s.grossProfit),
+    netProfit: convB(s.netProfit),
+    totalAsset: convB(s.totalAsset),
+    totalLiabilities: convB(s.totalLiabilities),
+    netWorth: convB(s.netWorth),
   }));
 
   const pcf = next.projectedFinancials.cashFlow;
   (Object.keys(pcf) as Array<keyof typeof pcf>).forEach((key) => {
-    pcf[key] = pcf[key].map((v) => conv(v));
+    pcf[key] = pcf[key].map((v) => convB(v));
   });
 
-  next.projectedFinancials.existingMonthlyEmi = conv(next.projectedFinancials.existingMonthlyEmi);
-  next.projectedFinancials.proposedMonthlyEmi = conv(next.projectedFinancials.proposedMonthlyEmi);
+  next.projectedFinancials.existingMonthlyEmi = convB(next.projectedFinancials.existingMonthlyEmi);
+  next.projectedFinancials.proposedMonthlyEmi = convB(next.projectedFinancials.proposedMonthlyEmi);
 
-  // Sanctions
-  next.sanctions = next.sanctions.map((s) => ({ ...s, limit: conv(s.limit) }));
+  // Sanctions (Batch A)
+  next.sanctions = next.sanctions.map((s) => ({ ...s, limit: convA(s.limit) }));
 
-  // DOS
-  next.dosInfo.totalOutstanding = conv(next.dosInfo.totalOutstanding);
-  next.dosInfo.overdueAmount = conv(next.dosInfo.overdueAmount);
-  next.dosInfo.requiredDownPayment = conv(next.dosInfo.requiredDownPayment);
-  next.dosInfo.recoveredDownPaymentCash = conv(next.dosInfo.recoveredDownPaymentCash);
+  // DOS (Batch B)
+  next.dosInfo.totalOutstanding = convB(next.dosInfo.totalOutstanding);
+  next.dosInfo.overdueAmount = convB(next.dosInfo.overdueAmount);
+  next.dosInfo.requiredDownPayment = convB(next.dosInfo.requiredDownPayment);
+  next.dosInfo.recoveredDownPaymentCash = convB(next.dosInfo.recoveredDownPaymentCash);
 
   return recalculateMemoTotals(next);
 }

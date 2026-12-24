@@ -269,13 +269,164 @@ function padArr(arr: unknown, len = 3): string[] {
   return source.slice(0, len);
 }
 
+function fillIfBlank(val: string | undefined | null, placeholder: string): string {
+  const s = (val ?? '').trim();
+  return s.length > 0 ? s : placeholder;
+}
+
+/**
+ * Ensures the entire memo is always populated and complete without fabricating numbers or dates.
+ * Mandatory blank numeric cells (gestationRent, unchargedProfitIBB, repaymentTillDateRsd) stay "".
+ */
+export function ensureCompleteOutputFields(
+  memo: ReschedulingMemoData,
+  locked: Set<string> = new Set(memo.lockedSections || [])
+): ReschedulingMemoData {
+  const next: ReschedulingMemoData = structuredClone(memo);
+
+  if (!locked.has('header')) {
+    next.header.agendaNo = fillIfBlank(next.header.agendaNo, 'Requires Confirmation');
+    next.header.date = fillIfBlank(next.header.date, 'Requires Confirmation');
+    next.header.accountName = fillIfBlank(next.header.accountName, 'Requires Confirmation');
+    next.header.branchName = fillIfBlank(next.header.branchName, 'Requires Confirmation');
+    next.header.facilityMode = fillIfBlank(next.header.facilityMode, 'Not Available');
+    next.header.accountNo = fillIfBlank(next.header.accountNo, 'Not Available');
+    next.header.brpdCircularNo = fillIfBlank(next.header.brpdCircularNo, 'Requires Confirmation');
+    next.header.brpdCircularDate = fillIfBlank(next.header.brpdCircularDate, 'Requires Confirmation');
+    next.header.conversionMode = fillIfBlank(next.header.conversionMode, 'Not Available');
+  }
+
+  if (!locked.has('mainTable')) {
+    next.mainTable.mode = fillIfBlank(next.mainTable.mode, 'Not Available');
+    next.mainTable.asOnDate = fillIfBlank(next.mainTable.asOnDate, 'Requires Confirmation');
+    next.mainTable.remarksNote = fillIfBlank(
+      next.mainTable.remarksNote,
+      'Requires Confirmation — Verify against latest Customer Outstanding & Performance Reports.'
+    );
+  }
+
+  if (!locked.has('downPayment')) {
+    next.downPayment.asOnDate = fillIfBlank(next.downPayment.asOnDate, 'Not Available');
+    next.downPayment.accountNo = fillIfBlank(next.downPayment.accountNo, 'Not Available');
+    next.downPayment.evidenceNote = fillIfBlank(
+      next.downPayment.evidenceNote,
+      'Requires Confirmation — Account statement deposit evidence not verified.'
+    );
+  }
+
+  if (!locked.has('keyPoints')) {
+    next.keyPoints.brpdNo = fillIfBlank(next.keyPoints.brpdNo, 'Requires Confirmation');
+    next.keyPoints.brpdDate = fillIfBlank(next.keyPoints.brpdDate, 'Requires Confirmation');
+    next.keyPoints.narrative = fillIfBlank(
+      next.keyPoints.narrative,
+      'Requires Confirmation — Applicable BRPD circular terms and eligibility details to be verified against branch records.'
+    );
+  }
+
+  if (!locked.has('justification')) {
+    next.justification.pointA = fillIfBlank(
+      next.justification.pointA,
+      'Requires Confirmation — Verify business viability and cash-flow basis from Branch Proposal and supporting documents.'
+    );
+    next.justification.pointB = fillIfBlank(
+      next.justification.pointB,
+      'Requires Confirmation — Subject to branch confirmation regarding fraud and forgery status.'
+    );
+    next.justification.pointC = fillIfBlank(
+      next.justification.pointC,
+      'Requires Confirmation — Subject to branch confirmation regarding willful defaulter status.'
+    );
+    next.justification.previousBoardDecision = fillIfBlank(
+      next.justification.previousBoardDecision,
+      'Requires Confirmation — Previous Board decision record not available in uploaded documents.'
+    );
+  }
+
+  if (!locked.has('narratives')) {
+    next.narratives.accountHistory = fillIfBlank(next.narratives.accountHistory, 'Not Available — Account history requires confirmation from branch records.');
+    next.narratives.natureOfBusiness = fillIfBlank(next.narratives.natureOfBusiness, 'Not Available — Nature of business requires confirmation.');
+    next.narratives.sourceOfRepayment = fillIfBlank(next.narratives.sourceOfRepayment, 'Requires Confirmation — Source of repayment to be substantiated by branch proposal / financials.');
+    next.narratives.valuationReductionExplanation = fillIfBlank(next.narratives.valuationReductionExplanation, 'Not Available — Subject to branch/surveyor confirmation if valuation decreased.');
+    next.narratives.projectionReasonability = fillIfBlank(next.narratives.projectionReasonability, 'Not Available — Projected financial statements not available or require confirmation.');
+    next.narratives.clientPrayer = fillIfBlank(next.narratives.clientPrayer, 'Not Available — Client rescheduling application not provided.');
+    next.narratives.branchRecommendation = fillIfBlank(next.narratives.branchRecommendation, 'Requires Confirmation — Branch Proposal recommendation to be verified.');
+    next.narratives.branchVisitReport = fillIfBlank(next.narratives.branchVisitReport, 'Not Available — Branch visit report not provided.');
+    next.narratives.iccdRecommendation = fillIfBlank(next.narratives.iccdRecommendation, 'Requires Confirmation — ICCD observation not provided.');
+    next.narratives.rmdRecommendation = fillIfBlank(next.narratives.rmdRecommendation, 'Requires Confirmation — RMD recommendation not provided.');
+    next.narratives.imrdObservation = fillIfBlank(next.narratives.imrdObservation, 'Requires Confirmation — IMRD observation not provided.');
+    next.narratives.investmentCommitteeRecommendation = fillIfBlank(next.narratives.investmentCommitteeRecommendation, 'Requires Confirmation — Investment Committee recommendation pending.');
+    next.narratives.mecRecommendation = fillIfBlank(next.narratives.mecRecommendation, 'Requires Confirmation — MEC/HOIC recommendation pending.');
+  }
+
+  next.cib.reportDate = fillIfBlank(next.cib.reportDate, 'Not Available');
+  next.cib.remarks = fillIfBlank(
+    next.cib.remarks,
+    'Requires Confirmation — Latest CIB report not available or requires verification.'
+  );
+
+  next.auditStatus = next.auditStatus.map((row) => ({
+    ...row,
+    lastDate: fillIfBlank(row.lastDate, 'Not Available'),
+    objectionStatus: fillIfBlank(row.objectionStatus, 'Requires Confirmation'),
+    objections: fillIfBlank(row.objections, 'Not Available'),
+    branchReply: fillIfBlank(row.branchReply, 'Requires Confirmation'),
+  }));
+
+  next.creditRating.ratedBy = fillIfBlank(next.creditRating.ratedBy, 'Not Available');
+  next.creditRating.dateOfRating = fillIfBlank(next.creditRating.dateOfRating, 'Not Available');
+  next.creditRating.longTerm = fillIfBlank(next.creditRating.longTerm, 'Not Available');
+  next.creditRating.shortTerm = fillIfBlank(next.creditRating.shortTerm, 'Not Available');
+  next.creditRating.outlook = fillIfBlank(next.creditRating.outlook, 'Not Available');
+  next.creditRating.validity = fillIfBlank(next.creditRating.validity, 'Not Available');
+
+  next.iirr.grade = fillIfBlank(next.iirr.grade, 'Not Available');
+  next.iirr.analysisDate = fillIfBlank(next.iirr.analysisDate, 'Not Available');
+
+  next.clientParticulars.name = fillIfBlank(
+    next.clientParticulars.name,
+    next.header.accountName || 'Requires Confirmation'
+  );
+  next.clientParticulars.businessType = fillIfBlank(next.clientParticulars.businessType, 'Not Available');
+  next.clientParticulars.address = fillIfBlank(next.clientParticulars.address, 'Not Available');
+  next.clientParticulars.tin = fillIfBlank(next.clientParticulars.tin, 'Not Available');
+  next.clientParticulars.bin = fillIfBlank(next.clientParticulars.bin, 'Not Available');
+  next.clientParticulars.tradeLicense = fillIfBlank(next.clientParticulars.tradeLicense, 'Not Available');
+  next.clientParticulars.insuranceCoverage = fillIfBlank(next.clientParticulars.insuranceCoverage, 'Requires Confirmation');
+  next.clientParticulars.classificationStatus = fillIfBlank(next.clientParticulars.classificationStatus, 'Requires Confirmation');
+  next.clientParticulars.typeOfRescheduling = fillIfBlank(next.clientParticulars.typeOfRescheduling, 'Requires Confirmation');
+
+  next.dosInfo.recentCibReport = fillIfBlank(next.dosInfo.recentCibReport, 'Requires Confirmation');
+  next.dosInfo.complianceStatus = fillIfBlank(next.dosInfo.complianceStatus, 'Requires Confirmation');
+
+  next.facilityParticulars.facility = fillIfBlank(
+    next.facilityParticulars.facility,
+    next.mainTable.mode || 'Not Available'
+  );
+  next.facilityParticulars.repaymentMethod = fillIfBlank(next.facilityParticulars.repaymentMethod, 'Requires Confirmation');
+
+  next.collateralSchedules = next.collateralSchedules.map((cs) => ({
+    ...cs,
+    description: fillIfBlank(cs.description, 'Not Available'),
+  }));
+
+  // Guarantee mandatory blank numeric cells remain blank
+  next.mainTable.gestationRentOS = '';
+  next.mainTable.gestationRentRsd = '';
+  next.mainTable.unchargedProfitIBBOS = '';
+  next.mainTable.unchargedProfitIBBRsd = '';
+  next.mainTable.repaymentTillDateRsd = '';
+
+  return next;
+}
+
 /**
  * Safely merges AI-synthesized JSON into the full blank template, preserving
  * every required row, blank field, user-locked section, and exact Million BDT conversion.
  */
 export function mergeSynthesizedMemo(
   current: ReschedulingMemoData,
-  raw: Record<string, unknown>
+  raw: Record<string, unknown>,
+  batchUnits?: { unitA?: 'BDT' | 'Million' | 'Lakh'; unitB?: 'BDT' | 'Million' | 'Lakh' }
 ): ReschedulingMemoData {
   const base = createEmptyMemo();
   const locked = new Set(current.lockedSections || []);
@@ -548,6 +699,7 @@ export function mergeSynthesizedMemo(
       ? raw.inputMonetaryUnit
       : 'BDT';
 
-  const normalized = normalizeSynthesizedMemoToMillion(base, unit);
-  return recalculateMemoTotals(normalized);
+  const normalized = normalizeSynthesizedMemoToMillion(base, unit, batchUnits);
+  const completed = ensureCompleteOutputFields(normalized, locked);
+  return recalculateMemoTotals(completed);
 }

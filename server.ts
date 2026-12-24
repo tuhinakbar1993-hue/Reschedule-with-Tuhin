@@ -62,17 +62,182 @@ function formatApiError(err: unknown): { status: number; message: string } {
   return { status: e?.status && e.status >= 400 && e.status < 600 ? e.status : 500, message: msg };
 }
 
+function parseJsonLoose(raw: string | undefined | null): Record<string, unknown> | null {
+  if (!raw) return null;
+  const cleaned = raw
+    .trim()
+    .replace(/^```json\s*/i, '')
+    .replace(/^```\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  if (!cleaned) return null;
+  try {
+    const parsed = JSON.parse(cleaned);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      try {
+        const sliced = JSON.parse(cleaned.slice(start, end + 1));
+        return sliced && typeof sliced === 'object' ? (sliced as Record<string, unknown>) : null;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+}
+
+async function withRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      const e = err as { status?: number; message?: string };
+      const msg = e?.message || String(err);
+      const isAuth =
+        msg.includes('GEMINI_API_KEY') ||
+        msg.includes('API_KEY_INVALID') ||
+        msg.includes('PERMISSION_DENIED') ||
+        e?.status === 403;
+      if (isAuth || attempt === maxRetries) {
+        throw err;
+      }
+      const isTransient =
+        e?.status === 429 ||
+        (typeof e?.status === 'number' && e.status >= 500) ||
+        msg.includes('RESOURCE_EXHAUSTED') ||
+        msg.includes('UNAVAILABLE') ||
+        msg.includes('DEADLINE_EXCEEDED') ||
+        msg.includes('fetch failed');
+      if (!isTransient) throw err;
+      const delay = 450 * Math.pow(2, attempt) + Math.floor(Math.random() * 250);
+      await new Promise((r) => setTimeout(r, delay));
+    }
+  }
+  throw lastErr;
+}
+
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  concurrency: number,
+  worker: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const results = new Array<R>(items.length);
+  let nextIdx = 0;
+  const workerCount = Math.max(1, Math.min(concurrency, items.length));
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (true) {
+        const idx = nextIdx++;
+        if (idx >= items.length) break;
+        results[idx] = await worker(items[idx], idx);
+      }
+    })
+  );
+  return results;
+}
+
+type ServerUploadFile = {
+  id?: string;
+  name: string;
+  mimeType: string;
+  base64Data?: string;
+  extractedText?: string;
+  userCategory?: string;
+};
+
+type SampleTemplateInput = {
+  fileName?: string;
+  summaryText?: string;
+  headerLines?: string[];
+  footerLines?: string[];
+  detectedHeadings?: string[];
+  sectionSequence?: string[];
+  tableSchemas?: Array<{
+    index: number;
+    rows: number;
+    cols: number;
+    headerCells: string[];
+    rowLabels: string[];
+  }>;
+  blueprintExcerpt?: string;
+  aiScrutinySummary?: string;
+};
+
+function buildMasterTemplateDirective(
+  sampleTemplateProfile?: SampleTemplateInput | null,
+  sampleBlueprint?: string,
+  sampleTemplateSummary?: string
+): string {
+  const parts: string[] = [];
+  if (sampleBlueprint && sampleBlueprint.trim()) {
+    parts.push(sampleBlueprint.trim());
+  } else if (sampleTemplateProfile?.fileName) {
+    parts.push(`MASTER SAMPLE OUTPUT TEMPLATE: "${sampleTemplateProfile.fileName}"`);
+    if (sampleTemplateProfile.summaryText) {
+      parts.push(`Layout & Formatting: ${sampleTemplateProfile.summaryText}`);
+    }
+    if (sampleTemplateProfile.headerLines?.length) {
+      parts.push(`Header Lines: ${sampleTemplateProfile.headerLines.join(' | ')}`);
+    }
+    if (sampleTemplateProfile.footerLines?.length) {
+      parts.push(`Footer Lines: ${sampleTemplateProfile.footerLines.join(' | ')}`);
+    }
+    if (sampleTemplateProfile.aiScrutinySummary) {
+      parts.push(`AI Master Structural Analysis:\n${sampleTemplateProfile.aiScrutinySummary}`);
+    }
+    const seq = sampleTemplateProfile.sectionSequence?.length
+      ? sampleTemplateProfile.sectionSequence
+      : sampleTemplateProfile.detectedHeadings;
+    if (seq?.length) {
+      parts.push(`Mandatory Section Sequence:\n${seq.map((s, i) => `${i + 1}. ${s}`).join('\n')}`);
+    }
+    if (sampleTemplateProfile.tableSchemas?.length) {
+      const tblDesc = sampleTemplateProfile.tableSchemas
+        .slice(0, 22)
+        .map(
+          (tb) =>
+            `Table #${tb.index} (${tb.rows}x${tb.cols}): headers=[${tb.headerCells.join(' | ')}]${tb.rowLabels.length ? `; rows=[${tb.rowLabels.slice(0, 8).join(', ')}]` : ''}`
+        )
+        .join('\n');
+      parts.push(`Table Structures & Fields:\n${tblDesc}`);
+    }
+    if (sampleTemplateProfile.blueprintExcerpt) {
+      parts.push(`Sample Content/Structure Excerpt:\n${sampleTemplateProfile.blueprintExcerpt.slice(0, 5000)}`);
+    }
+  } else if (sampleTemplateSummary) {
+    parts.push(`MASTER SAMPLE OUTPUT REFERENCE: ${sampleTemplateSummary}`);
+  }
+
+  if (parts.length === 0) {
+    return `MASTER TEMPLATE: Official 8-page Sammilito Islami Bank PLC (Union Bank Unit, SAMD) Loan Rescheduling Memo covering all 26 numbered sections, tables, headings, and signatory block.`;
+  }
+
+  return `=== STEP 0 — MANDATORY MASTER SAMPLE OUTPUT ANALYSIS (READ FIRST) ===
+The uploaded sample output format below is the AUTHORITATIVE MASTER REFERENCE.
+Preserve its exact layout, structure, headings, section sequence, table arrangement, columns, rows, and formatting presentation. Do NOT invent a new template or redesign it.
+${parts.join('\n\n')}
+=== END MASTER SAMPLE OUTPUT REFERENCE ===`;
+}
+
 function buildInputBlocks(
-  files: Array<{
-    name: string;
-    mimeType: string;
-    base64Data?: string;
-    extractedText?: string;
-    userCategory?: string;
-  }>,
-  instructionText: string
+  files: ServerUploadFile[],
+  instructionText: string,
+  masterTemplateText?: string
 ): Array<Record<string, unknown>> {
   const blocks: Array<Record<string, unknown>> = [];
+
+  if (masterTemplateText && masterTemplateText.trim().length > 0) {
+    blocks.push({
+      type: 'text',
+      text: masterTemplateText.trim(),
+    });
+  }
 
   for (const f of files) {
     blocks.push({
@@ -83,7 +248,7 @@ function buildInputBlocks(
     if (f.extractedText && f.extractedText.trim().length > 0) {
       blocks.push({
         type: 'text',
-        text: f.extractedText.slice(0, 120000),
+        text: f.extractedText.slice(0, 95000),
       });
     } else if (f.base64Data && (f.mimeType === 'application/pdf' || f.mimeType.startsWith('image/'))) {
       blocks.push({
@@ -103,128 +268,204 @@ function buildInputBlocks(
   return blocks;
 }
 
+async function scrutinizeSampleTemplate(
+  ai: GoogleGenAI,
+  sampleTemplateProfile: SampleTemplateInput
+): Promise<string> {
+  const masterRef = buildMasterTemplateDirective(sampleTemplateProfile);
+  const interaction = await withRetry(() =>
+    ai.interactions.create({
+      model: 'gemini-helium',
+      input: [
+        {
+          type: 'text',
+          text: `${masterRef}
+
+Analyze this uploaded sample output template thoroughly as the master blueprint before processing client documents.
+Provide a concise, crisp structural briefing (max 280 words) covering:
+1. Exact section sequence and key headings.
+2. Key tables, columns, rows, and fields that must be populated.
+3. Formatting/presentation conventions (header, footer, page setup, numbering, units, style).
+4. Critical verification fields (Branch Proposal, Outstanding, Performance, CIB, Valuation, Financials, Down Payment).
+Return plain text only.`,
+        },
+      ],
+      system_instruction:
+        'You are a precision document-structure analyst. Summarize an uploaded banking memo template accurately as a master generation blueprint. Never invent sections absent from the template.',
+      generation_config: { thinking_level: 'low' },
+      store: false,
+    })
+  );
+  return (interaction.output_text || '').trim();
+}
+
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, hasKey: Boolean(process.env.GEMINI_API_KEY) });
 });
 
-app.post('/api/documents/analyze', async (req, res) => {
+app.post('/api/sample/scrutinize', async (req, res) => {
   try {
-    const { files } = req.body as {
-      files: Array<{
-        id: string;
-        name: string;
-        mimeType: string;
-        base64Data?: string;
-        extractedText?: string;
-        userCategory?: string;
-      }>;
+    const { sampleTemplateProfile } = req.body as {
+      sampleTemplateProfile?: SampleTemplateInput;
+    };
+    if (!sampleTemplateProfile || !sampleTemplateProfile.fileName) {
+      res.status(400).json({ error: 'Sample template profile is required.' });
+      return;
+    }
+    const ai = getGeminiClient();
+    const aiScrutinySummary = await scrutinizeSampleTemplate(ai, sampleTemplateProfile);
+    res.json({ aiScrutinySummary });
+  } catch (err) {
+    const formatted = formatApiError(err);
+    res.status(formatted.status).json({ error: formatted.message });
+  }
+});
+
+app.post('/api/documents/analyze', async (req, res) => {
+  const startedAt = Date.now();
+  try {
+    const { files, sampleTemplateProfile, sampleBlueprint } = req.body as {
+      files: ServerUploadFile[];
+      sampleTemplateProfile?: SampleTemplateInput;
+      sampleBlueprint?: string;
     };
 
     if (!Array.isArray(files) || files.length === 0) {
-      res.status(400).json({ error: 'No files provided for analysis.' });
+      res.json({ results: [], sampleScrutinySummary: sampleTemplateProfile?.aiScrutinySummary || '', timingMs: 0 });
       return;
     }
 
     const ai = getGeminiClient();
-    const results: Array<Record<string, unknown>> = [];
 
-    for (const file of files) {
-      const prompt = `You are a senior Bangladeshi Islamic banking credit analyst scrutinizing a supporting document for a Sammilito Islami Bank PLC loan rescheduling memo.
+    // Prioritize sample output scrutiny first when a sample template is provided without an AI briefing yet
+    let sampleScrutinySummary = sampleTemplateProfile?.aiScrutinySummary || '';
+    if (sampleTemplateProfile?.fileName && !sampleScrutinySummary) {
+      try {
+        sampleScrutinySummary = await scrutinizeSampleTemplate(ai, sampleTemplateProfile);
+      } catch {
+        // Non-fatal: continue with deterministic OOXML blueprint extracted client-side
+      }
+    }
 
-Examine the uploaded document "${file.name}" thoroughly (including scanned pages, financial tables, handwritten annotations if legible, multi-page content, Grand Total vs Product Total distinctions, dates, account numbers, and surveyor valuations).
+    const masterTemplateText = buildMasterTemplateDirective(
+      sampleTemplateProfile ? { ...sampleTemplateProfile, aiScrutinySummary: sampleScrutinySummary } : undefined,
+      sampleBlueprint
+    );
+
+    // Bulk parallel batch scrutiny across all uploaded documents (up to 6 concurrent)
+    const results = await mapWithConcurrency(files, 6, async (file) => {
+      try {
+        const prompt = `You are a senior Bangladeshi Islamic banking credit analyst scrutinizing supporting document "${file.name}" for the master output template above.
+
+Examine EVERY detail of "${file.name}" thoroughly (scanned pages, financial tables, handwritten annotations if legible, multi-page content, Grand Total vs Product Total distinctions, dates, account numbers, Branch Proposal claims, and surveyor valuations).
 
 Classify it strictly into ONE of these exact categories:
 ${DOC_CATEGORIES.map((c) => `- ${c}`).join('\n')}
 
-Recognition rules:
+Recognition & extraction rules:
 - Customer Outstanding Reports contain columns like "Princ Out", "Charge", "Profit Out", "Compensation", "Unapplied Pro", "NET Out" and Grand Total rows.
 - Performance / Repayment Reports contain "Product Name", "Recovery Amt.", "Product Total", and "Customer Total" fields plus the report "as on" date.
 - Latest Valuation Reports contain Market Value (MV) and Forced Sale Value (FSV) assessments by Branch/Surveyor/AV Cell.
-- Branch Proposals contain proposed rescheduling terms, tenure, down payment, gestation, limits (Original / RSD), justification, and branch recommendation.
+- Branch Proposals contain proposed rescheduling terms, tenure, down payment, gestation, limits (Original / RSD), justification, classification, legal/CIB claims, and branch recommendation — extract ALL claims accurately so they can be cross-checked against all other uploaded documents!
 - Account Statement (Down Payment) shows bank transactions, account number, balance as on date, and deposit evidence.
-- Other Supporting Documents includes ANY extra relevant records (e.g., legal notices, court orders, audit replies, regulatory letters, trade licenses, TIN/BIN/RJSC certificates, IRC/ERC, fire/environment certificates, credit rating reports, insurance policies, personal guarantees, director profiles, board resolutions, emails/memos). Scrutinize these thoroughly and list every relevant memo section (Sections 1–26) in \`multiSectionRelevance\`.
-- Never fabricate or guess numbers that are not clearly present in the document. Preserve exact raw BDT numbers and note units (e.g. BDT vs Million BDT vs Lakh).
+- Other Supporting Documents includes ANY extra relevant records (legal notices, court orders, audit replies, regulatory letters, trade licenses, TIN/BIN/RJSC certificates, IRC/ERC, fire/environment certificates, credit rating reports, insurance policies, personal guarantees, director profiles, board resolutions, emails/memos). Map every relevant memo section (Sections 1–26) in \`multiSectionRelevance\`.
+- Never fabricate or guess numbers that are not clearly present. Preserve exact raw BDT numbers and note units (BDT vs Million BDT vs Lakh).
 
 Return valid JSON matching the requested schema.`;
 
-      const inputBlocks = buildInputBlocks([file], prompt);
+        const inputBlocks = buildInputBlocks([file], prompt, masterTemplateText);
 
-      const interaction = await ai.interactions.create({
-        model: 'gemini-helium',
-        input: inputBlocks as never,
-        system_instruction:
-          'You are an accurate banking document scrutiny analyst. Extract only verified documentary facts. Never invent values. Clearly flag unreadable pages, missing totals, or ambiguous category assignments.',
-        generation_config: { thinking_level: 'medium' },
-        store: false,
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: {
-            type: 'object',
-            properties: {
-              detectedCategory: { type: 'string' },
-              confidence: { type: 'number', description: '0 to 100 confidence percentage' },
-              needsCategoryConfirmation: { type: 'boolean' },
-              documentDate: { type: 'string' },
-              pageCountDetected: { type: 'string' },
-              relevantPages: { type: 'array', items: { type: 'string' } },
-              customerName: { type: 'string' },
-              accountNumbers: { type: 'array', items: { type: 'string' } },
-              branchName: { type: 'string' },
-              currencyUnitDetected: { type: 'string' },
-              keyFinancialFindings: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                  properties: {
-                    label: { type: 'string' },
-                    value: { type: 'string' },
-                    sourceField: { type: 'string' },
-                    totalType: { type: 'string' },
-                    pageRef: { type: 'string' },
+        const interaction = await withRetry(() =>
+          ai.interactions.create({
+            model: 'gemini-helium',
+            input: inputBlocks as never,
+            system_instruction:
+              'You are a fast, accurate banking document scrutiny analyst. Map verified documentary facts to the master sample output template. Never invent values. Flag unreadable pages, missing totals, or ambiguous categories.',
+            generation_config: { thinking_level: 'low' },
+            store: false,
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+              schema: {
+                type: 'object',
+                properties: {
+                  detectedCategory: { type: 'string' },
+                  confidence: { type: 'number', description: '0 to 100 confidence percentage' },
+                  needsCategoryConfirmation: { type: 'boolean' },
+                  documentDate: { type: 'string' },
+                  pageCountDetected: { type: 'string' },
+                  relevantPages: { type: 'array', items: { type: 'string' } },
+                  customerName: { type: 'string' },
+                  accountNumbers: { type: 'array', items: { type: 'string' } },
+                  branchName: { type: 'string' },
+                  currencyUnitDetected: { type: 'string' },
+                  keyFinancialFindings: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        label: { type: 'string' },
+                        value: { type: 'string' },
+                        sourceField: { type: 'string' },
+                        totalType: { type: 'string' },
+                        pageRef: { type: 'string' },
+                      },
+                      required: ['label', 'value'],
+                    },
                   },
-                  required: ['label', 'value'],
+                  missingOrUnreadable: { type: 'array', items: { type: 'string' } },
+                  summary: { type: 'string' },
+                  multiSectionRelevance: { type: 'array', items: { type: 'string' } },
                 },
+                required: [
+                  'detectedCategory',
+                  'confidence',
+                  'needsCategoryConfirmation',
+                  'summary',
+                  'keyFinancialFindings',
+                  'missingOrUnreadable',
+                ],
               },
-              missingOrUnreadable: { type: 'array', items: { type: 'string' } },
-              summary: { type: 'string' },
-              multiSectionRelevance: { type: 'array', items: { type: 'string' } },
             },
-            required: [
-              'detectedCategory',
-              'confidence',
-              'needsCategoryConfirmation',
-              'summary',
-              'keyFinancialFindings',
-              'missingOrUnreadable',
-            ],
-          },
-        },
-      });
+          })
+        );
 
-      const rawText = interaction.output_text?.trim() || '{}';
-      let parsed: Record<string, unknown> = {};
-      try {
-        parsed = JSON.parse(rawText);
-      } catch {
-        parsed = {
+        const parsed = parseJsonLoose(interaction.output_text) || {
           detectedCategory: file.userCategory || 'Unclassified / Needs Confirmation',
           confidence: 0,
           needsCategoryConfirmation: true,
-          summary: rawText.slice(0, 400),
+          summary: (interaction.output_text || '').slice(0, 400) || 'Document analyzed with limited structured fields.',
           keyFinancialFindings: [],
-          missingOrUnreadable: ['Could not parse structured extraction JSON cleanly.'],
+          missingOrUnreadable: ['Could not parse structured extraction JSON cleanly — requires confirmation.'],
+        };
+
+        return {
+          fileId: file.id,
+          fileName: file.name,
+          ...parsed,
+        };
+      } catch (fileErr) {
+        const formatted = formatApiError(fileErr);
+        // Never abort the whole batch for a single file error unless API key is invalid
+        if (formatted.status === 403) throw fileErr;
+        return {
+          fileId: file.id,
+          fileName: file.name,
+          detectedCategory: file.userCategory || 'Unclassified / Needs Confirmation',
+          confidence: 0,
+          needsCategoryConfirmation: true,
+          summary: `Partial scrutiny notice: ${formatted.message}`,
+          keyFinancialFindings: [],
+          missingOrUnreadable: [`Requires re-extraction or manual confirmation (${formatted.message})`],
         };
       }
+    });
 
-      results.push({
-        fileId: file.id,
-        fileName: file.name,
-        ...parsed,
-      });
-    }
-
-    res.json({ results });
+    res.json({
+      results,
+      sampleScrutinySummary,
+      timingMs: Date.now() - startedAt,
+    });
   } catch (err) {
     const formatted = formatApiError(err);
     res.status(formatted.status).json({ error: formatted.message });
@@ -232,66 +473,98 @@ Return valid JSON matching the requested schema.`;
 });
 
 app.post('/api/memo/synthesize', async (req, res) => {
+  const startedAt = Date.now();
   try {
-    const { files, docAnalyses, lockedSections, sampleTemplateSummary } = req.body as {
-      files: Array<{
-        id: string;
-        name: string;
-        mimeType: string;
-        base64Data?: string;
-        extractedText?: string;
-        userCategory?: string;
-      }>;
+    const {
+      files = [],
+      docAnalyses = [],
+      lockedSections = [],
+      sampleTemplateSummary,
+      sampleTemplateProfile,
+      sampleBlueprint,
+      currentMemo,
+    } = req.body as {
+      files?: ServerUploadFile[];
       docAnalyses?: Array<Record<string, unknown>>;
       lockedSections?: string[];
       sampleTemplateSummary?: string;
+      sampleTemplateProfile?: SampleTemplateInput;
+      sampleBlueprint?: string;
+      currentMemo?: Record<string, unknown>;
     };
-
-    if (!Array.isArray(files) || files.length === 0) {
-      res.status(400).json({ error: 'Upload at least one document before generating the memo.' });
-      return;
-    }
 
     const ai = getGeminiClient();
 
-    const synthesisPrompt = `You are a senior banking credit analyst preparing the official 8-page Loan Rescheduling Memo for Sammilito Islami Bank PLC (Union Bank Unit, Special Asset Management Division, Head Office, Dhaka).
+    // Step 0: Prioritize master sample output template scrutiny
+    let sampleScrutinySummary = sampleTemplateProfile?.aiScrutinySummary || '';
+    if (sampleTemplateProfile?.fileName && !sampleScrutinySummary) {
+      try {
+        sampleScrutinySummary = await scrutinizeSampleTemplate(ai, sampleTemplateProfile);
+      } catch {
+        // Proceed smoothly with OOXML blueprint
+      }
+    }
 
-Scrutinize ALL uploaded documents collectively and cross-reference every figure, date, account number, and condition.
+    const masterTemplateText = buildMasterTemplateDirective(
+      sampleTemplateProfile ? { ...sampleTemplateProfile, aiScrutinySummary: sampleScrutinySummary } : undefined,
+      sampleBlueprint,
+      sampleTemplateSummary
+    );
 
-CRITICAL FINANCIAL MAPPING RULES (EXACT — DO NOT VIOLATE):
-1. All raw monetary values must be extracted in **raw BDT** into the \`rawBdt\` fields OR exact string representation, AND specify \`unitDetected\` ("BDT", "Lakh", or "Million") so the deterministic calculator can accurately convert EVERYTHING to **Million BDT up to 4 decimal places**. Never guess or fabricate numbers. Leave unavailable monetary fields as "".
-2. **Main Rescheduling Liability Table (Page 1)**:
-   - \`mode\`: From Performance Report "Product Name" field (or Branch Proposal if Performance Report is missing).
-   - \`originalLimit\`, \`rsdLimit\`: From Branch Proposal (raw numeric string in \`unitDetected\` or exact Million BDT).
-   - \`asOnDate\`: From Performance Report date (DO NOT use today's computer date!).
-   - \`principal\`: Customer Outstanding Report -> **Grand Total** of **"Princ Out"** column (both O/S as on & To be rescheduled Amount).
-   - \`charges\`: Customer Outstanding Report -> **Grand Total** of **"Charge"** column (both O/S as on & To be rescheduled Amount).
-   - \`gestationRent\`: MUST BE "" (blank!).
-   - \`chargedProfit\`: Customer Outstanding Report -> **Grand Total** of **"Profit Out"** column (both O/S as on & To be rescheduled Amount).
-   - \`compensation\`: Customer Outstanding Report -> **Grand Total** of **"Compensation"** column (both O/S as on & To be rescheduled Amount).
-   - \`unchargedCompensation\`: Customer Outstanding Report -> **Grand Total** of **"Unapplied Pro"** column (both O/S as on & To be rescheduled Amount).
-   - \`unchargedProfitIBB\`: MUST BE "" (blank!).
-   - \`repaymentTillDate\`: Performance Report -> **Product Total** (NOT Grand Total!) of **"Recovery Amt."** column (O/S column only; reschedule column MUST BE "").
-   - \`grandTotal\`: Customer Outstanding Report -> **Grand Total** of **"NET Out"** column (both O/S as on & To be rescheduled Amount).
-   - Never confuse Product Total with Grand Total!
-3. **Security Value**: MV and FSV from the latest applicable Valuation Report (surveyor assessment). Do not double count individual properties.
-4. **Down Payment**: Extract verified account balance / deposit evidence from Account Statement separately from required down payment from Branch Proposal / BRPD Circular. Do NOT automatically assume closing balance equals deposited down payment unless evidenced.
-5. **Justification Points b & c**: Do NOT confirm "not created against fraud and forgery" or "not a willful defaulter" unless documents/branch proposal explicitly establish them. Otherwise note "Subject to branch confirmation".
-6. **Previous Board Decisions**: Do NOT assume Nil unless evidenced. Flag for confirmation if unavailable.
-7. **CIB Status**: Do NOT infer clean CIB when CIB report is unavailable.
-8. **Audit/Compliance Status**: Leave unverified rows blank/Not Provided unless evidenced; never invent inspection dates or objections.
-9. **Committees (HOIC, MEC, Investment Committee, ICCD, RMD)**: Do NOT invent recommendations or meeting dates that are not provided in the documents.
-10. **Source Priority**: Official source report > Latest relevant report > Branch Proposal > Previous sanction advices > Other documents > Evidence-based interpretation.
-11. **Discrepancies**: Whenever two documents disagree on a figure, date, name, or valuation, DO NOT silently pick one—record BOTH values with their source documents and dates in the \`discrepancies\` array.
-12. **Other Supporting Documents**: Do NOT restrict yourself to predefined categories. Intelligently read and incorporate relevant verified facts from ALL "Other Supporting Documents" into their corresponding memo sections (legal action, audit/compliance, client particulars, licenses, credit rating, IIRR, insurance, guarantees, directors, account history, justification, narratives), cross-reference them with every other uploaded document, maintain full source traceability, and NEVER allow an additional document to silently overwrite verified primary source figures (flag conflicts in \`discrepancies\`).
-${sampleTemplateSummary ? `\nActive Output Sample Template Reference (for layout context only — preserve all 26 sections & exact data mapping): ${sampleTemplateSummary}` : ''}
+    const analysesDigest =
+      Array.isArray(docAnalyses) && docAnalyses.length > 0
+        ? JSON.stringify(docAnalyses, null, 2).slice(0, 40000)
+        : 'No pre-analyzed document summaries available.';
 
-Previously extracted document summaries (for reference — verify against raw documents above):
-${JSON.stringify(docAnalyses || [], null, 2)}
+    const existingHeaderContext = currentMemo
+      ? JSON.stringify(
+          {
+            header: currentMemo.header,
+            mainTable: currentMemo.mainTable,
+            downPayment: currentMemo.downPayment,
+            clientParticulars: currentMemo.clientParticulars,
+          },
+          null,
+          2
+        ).slice(0, 6000)
+      : '';
 
-${lockedSections && lockedSections.length > 0 ? `Do not overwrite user-locked sections: ${lockedSections.join(', ')}` : ''}
+    const sharedCoreRules = `MANDATORY RULES (APPLY TO ALL OUTPUTS):
+1. MASTER SAMPLE REFERENCE: Follow the uploaded sample output template's exact structure, sections, headings, sequence, tables, rows, columns, and formatting.
+2. BRANCH PROPOSAL CROSS-VERIFICATION: Carefully scrutinize the Branch Proposal (if present) and cross-check EVERY figure, limit, date, tenure, gestation, down payment, classification, CIB status, legal action, security valuation, and recommendation against ALL other uploaded documents. Reconcile using Source Priority: Official source report > Latest relevant report > Branch Proposal > Previous sanction advices > Other supporting documents. Record EVERY conflict in \`discrepancies\`.
+3. MANDATORY COMPLETE OUTPUT: ALWAYS generate the complete JSON for your assigned sections even if uploaded documents are incomplete, partial, or empty! Never refuse or omit required keys.
+4. MISSING INFORMATION POLICY: NEVER fabricate financial figures, dates, case numbers, ratings, or facts! For numeric/monetary fields where verified data is absent, use "". For non-numeric text/status/narrative/date fields where verified data is absent, explicitly write "Not Available" or "Requires Confirmation" (e.g. "Requires Confirmation — CIB report not provided").
+5. UNIT RULE: Return exact raw monetary values from the documents and set \`inputMonetaryUnit\` accurately to "BDT", "Lakh", or "Million". Never guess units.
+6. MANDATORY BLANK CELLS: \`gestationRent\`, \`unchargedProfitIBB\`, and \`repaymentTillDateRsd\` stay "" (blank).
+7. OTHER SUPPORTING DOCUMENTS: Intelligently extract and correlate relevant facts from ALL uploaded files (including legal notices, audit replies, trade licenses, TIN/BIN/RJSC, credit ratings, guarantees, board resolutions, etc.) into their matching sections.
+${lockedSections.length > 0 ? `Do not overwrite user-locked sections: ${lockedSections.join(', ')}` : ''}
 
-Return a single valid JSON object adhering strictly to this structure (leave missing fields as empty strings "", empty arrays [], NEVER fabricate data, and use exact raw values in BDT with explicit unit field where requested):
+Pre-extracted document analyses:
+${analysesDigest}
+${existingHeaderContext ? `\nExisting draft context:\n${existingHeaderContext}` : ''}
+${files.length === 0 ? '\nNOTE: No source file binaries/text were attached in this request. Still generate the COMPLETE structured JSON schema using existing context and marking all unverified critical fields explicitly as "Not Available" or "Requires Confirmation" with zero fabricated figures.' : ''}`;
+
+    const systemInstruction =
+      'You are an expert senior banking credit analyst at Sammilito Islami Bank PLC. Return ONLY valid JSON matching the exact requested schema. Strictly preserve the master sample output template, cross-verify Branch Proposal claims against all supporting documents, never fabricate figures or dates, and mark unverifiable non-numeric fields as "Not Available" or "Requires Confirmation".';
+
+    const batchAPrompt = `${sharedCoreRules}
+
+TASK (BATCH A — Core Quantitative, Branch Proposal Verification, Liabilities, CIB, Legal, Audit, Security, Valuation & Sanctions):
+Apply exact mapping:
+- \`mainTable.mode\`: Performance Report "Product Name" (or Branch Proposal if missing).
+- \`mainTable.asOnDate\`: Performance Report "as on" date (NOT today's computer date).
+- \`mainTable.principalOS/Rsd\`: Customer Outstanding Report -> Grand Total "Princ Out".
+- \`mainTable.chargesOS/Rsd\`: Customer Outstanding Report -> Grand Total "Charge".
+- \`mainTable.chargedProfitOS/Rsd\`: Customer Outstanding Report -> Grand Total "Profit Out".
+- \`mainTable.compensationOS/Rsd\`: Customer Outstanding Report -> Grand Total "Compensation".
+- \`mainTable.unchargedCompensationOS/Rsd\`: Customer Outstanding Report -> Grand Total "Unapplied Pro".
+- \`mainTable.repaymentTillDateOS\`: Performance Report -> Product Total (NOT Grand Total!) "Recovery Amt.".
+- \`mainTable.grandTotalOS/Rsd\`: Customer Outstanding Report -> Grand Total "NET Out".
+- \`mainTable.securityMV/FSV\`: Latest applicable surveyor Valuation Report (no double counting).
+- \`downPayment\`: Separate required amount (Branch Proposal/BRPD) from evidenced deposit (Account Statement). Flag \`isBalanceOnlyNotDeposited: true\` if only closing balance appears.
+- Do NOT invent CIB figures, legal case numbers, audit dates, or prior sanction dates.
+
+Return ONLY valid JSON:
 {
   "inputMonetaryUnit": "BDT" | "Million" | "Lakh",
   "header": {
@@ -310,101 +583,23 @@ Return a single valid JSON object adhering strictly to this structure (leave mis
     "conversionMode": ""
   },
   "mainTable": {
-    "mode": "",
-    "limitOriginal": "",
-    "limitRsd": "",
-    "asOnDate": "",
-    "principalOS": "",
-    "principalRsd": "",
-    "chargesOS": "",
-    "chargesRsd": "",
-    "chargedProfitOS": "",
-    "chargedProfitRsd": "",
-    "compensationOS": "",
-    "compensationRsd": "",
-    "unchargedCompensationOS": "",
-    "unchargedCompensationRsd": "",
-    "repaymentTillDateOS": "",
-    "grandTotalOS": "",
-    "grandTotalRsd": "",
-    "securityMV": "",
-    "securityFSV": "",
-    "remarksNote": ""
+    "mode": "", "limitOriginal": "", "limitRsd": "", "asOnDate": "",
+    "principalOS": "", "principalRsd": "", "chargesOS": "", "chargesRsd": "",
+    "chargedProfitOS": "", "chargedProfitRsd": "", "compensationOS": "", "compensationRsd": "",
+    "unchargedCompensationOS": "", "unchargedCompensationRsd": "",
+    "repaymentTillDateOS": "", "grandTotalOS": "", "grandTotalRsd": "",
+    "securityMV": "", "securityFSV": "", "remarksNote": ""
   },
   "downPayment": {
-    "requiredAmount": "",
-    "paidAmount": "",
-    "asOnDate": "",
-    "accountNo": "",
-    "evidenceNote": "",
-    "isBalanceOnlyNotDeposited": false,
-    "basisAmountForPercent": ""
-  },
-  "keyPoints": {
-    "brpdNo": "",
-    "brpdDate": "",
-    "amendmentLetterNo": "",
-    "amendmentDate": "",
-    "narrative": ""
-  },
-  "justification": {
-    "pointA": "",
-    "pointB": "",
-    "pointC": "",
-    "previousBoardDecision": ""
-  },
-  "narratives": {
-    "accountHistory": "",
-    "natureOfBusiness": "",
-    "sourceOfRepayment": "",
-    "valuationReductionExplanation": "",
-    "projectionReasonability": "",
-    "clientPrayerRefDate": "",
-    "clientPrayer": "",
-    "branchProposalRef": "",
-    "branchProposalDate": "",
-    "branchRecommendation": "",
-    "branchVisitReport": "",
-    "iccdRecommendation": "",
-    "rmdRecommendation": "",
-    "imrdObservation": "",
-    "investmentCommitteeRecommendation": "",
-    "mecHoicDate": "",
-    "mecMeetingDate": "",
-    "mecRecommendation": ""
-  },
-  "proposalParticulars": {
-    "hpsmTenureActual": "",
-    "hpsmDownPaymentText": "",
-    "hpsmGestationActual": "",
-    "hpsmBranchTenure": "",
-    "hpsmSamdTenure": "",
-    "hpsmHoicTenure": "",
-    "hpsmMecTenure": "",
-    "hpsmBranchGestation": "",
-    "hpsmSamdGestation": "",
-    "hpsmHoicGestation": "",
-    "hpsmMecGestation": "",
-    "baimTenureActual": "",
-    "baimDownPaymentText": "",
-    "baimGestationActual": "",
-    "baimBranchTenure": "",
-    "baimSamdTenure": "",
-    "baimHoicTenure": "",
-    "baimMecTenure": "",
-    "baimBranchGestation": "",
-    "baimSamdGestation": "",
-    "baimHoicGestation": "",
-    "baimMecGestation": "",
-    "profitServiceNote": ""
+    "requiredAmount": "", "paidAmount": "", "asOnDate": "", "accountNo": "",
+    "evidenceNote": "", "isBalanceOnlyNotDeposited": false, "basisAmountForPercent": ""
   },
   "liabilityAsOnDate": "",
   "liabilityPositions": [
     { "concernName": "", "mode": "", "limit": "", "outstanding": "", "validity": "", "overdue": "", "recovery": "", "category": "Funded" }
   ],
   "cib": {
-    "reportDate": "",
-    "remarks": "",
+    "reportDate": "", "remarks": "",
     "rows": {
       "STD": { "sibBorrower": "", "sibGuarantor": "", "otherBorrower": "", "otherGuarantor": "" },
       "SMA": { "sibBorrower": "", "sibGuarantor": "", "otherBorrower": "", "otherGuarantor": "" },
@@ -429,27 +624,10 @@ Return a single valid JSON object adhering strictly to this structure (leave mis
     { "authority": "ACC(Anti-Corruption Commission)", "lastDate": "", "objectionStatus": "", "objections": "", "branchReply": "" }
   ],
   "primarySecurity": {
-    "stockDate": "",
-    "stockValue": "",
-    "machineryValue": "",
-    "assignmentBillsValue": "",
-    "marginDate": "",
-    "marginValue": ""
+    "stockDate": "", "stockValue": "", "machineryValue": "", "assignmentBillsValue": "", "marginDate": "", "marginValue": ""
   },
-  "collateralSchedules": [
-    { "label": "Schedule-01", "description": "" },
-    { "label": "Schedule-02", "description": "" },
-    { "label": "Schedule-03", "description": "" },
-    { "label": "Schedule-04", "description": "" }
-  ],
   "valuationMeta": {
-    "origBranchDate": "",
-    "origSurveyorDate": "",
-    "presBranchDate": "",
-    "presSurveyorDate": "",
-    "presAvcDate": "",
-    "machineryListNote": "",
-    "chequesCount": ""
+    "origBranchDate": "", "origSurveyorDate": "", "presBranchDate": "", "presSurveyorDate": "", "presAvcDate": "", "machineryListNote": "", "chequesCount": ""
   },
   "valuationRows": [
     { "schedule": "Schedule-01", "origBranchMV": "", "origBranchFSV": "", "origSurveyorMV": "", "origSurveyorFSV": "", "presBranchMV": "", "presBranchFSV": "", "presSurveyorMV": "", "presSurveyorFSV": "", "presAvcMV": "", "presAvcFSV": "" },
@@ -460,13 +638,30 @@ Return a single valid JSON object adhering strictly to this structure (leave mis
     { "schedule": "Machinery*", "origBranchMV": "", "origBranchFSV": "", "origSurveyorMV": "", "origSurveyorFSV": "", "presBranchMV": "", "presBranchFSV": "", "presSurveyorMV": "", "presSurveyorFSV": "", "presAvcMV": "", "presAvcFSV": "" },
     { "schedule": "Other", "origBranchMV": "", "origBranchFSV": "", "origSurveyorMV": "", "origSurveyorFSV": "", "presBranchMV": "", "presBranchFSV": "", "presSurveyorMV": "", "presSurveyorFSV": "", "presAvcMV": "", "presAvcFSV": "" }
   ],
+  "sanctions": [
+    { "sanction": "", "date": "", "limit": "", "remarks": "" }
+  ]
+}`;
+
+    const batchBPrompt = `${sharedCoreRules}
+
+TASK (BATCH B — Financial Statements, Projections, Collateral Schedules, Client Particulars, Directors, Credit Rating, IIRR, DOS & Facility Particulars):
+Extract ALL verified financial statement figures (Balance Sheet, Income Statement, Cash Flow, Projected Financials), mortgage property schedules (Schedule-01 to 04), client licenses/registrations (RJSC, TIN, BIN, Trade License, IRC, ERC, Environment, Fire), director profiles, bank directorships, credit rating, IIRR, DOS summary, and facility particulars across ALL uploaded documents.
+
+Return ONLY valid JSON:
+{
+  "inputMonetaryUnit": "BDT" | "Million" | "Lakh",
+  "collateralSchedules": [
+    { "label": "Schedule-01", "description": "" },
+    { "label": "Schedule-02", "description": "" },
+    { "label": "Schedule-03", "description": "" },
+    { "label": "Schedule-04", "description": "" }
+  ],
   "financials": {
     "balanceSheetDate": "",
     "auditStatus": "Audited",
     "auditFirm": "",
-    "summary": [
-      { "year": "", "grossSales": "", "grossProfit": "", "netProfit": "", "totalAsset": "", "totalLiabilities": "", "netWorth": "" }
-    ],
+    "summary": [{ "year": "", "grossSales": "", "grossProfit": "", "netProfit": "", "totalAsset": "", "totalLiabilities": "", "netWorth": "" }],
     "balanceSheet": {
       "paidUpCapital": "", "revaluationReserve": "", "revaluationSurplusShare": "", "retainedEarnings": "", "netProfitDuringYear": "", "unrealizedGain": "",
       "sundryCreditors": "", "shortTermLoan": "", "longTermLoanCurrent": "", "leaseholdCurrent": "", "accruedLiabilities": "", "provisionIncomeTax": "", "wppf": "", "termLiability": "",
@@ -488,9 +683,7 @@ Return a single valid JSON object adhering strictly to this structure (leave mis
   },
   "projectedFinancials": {
     "yearsLabel": "",
-    "summary": [
-      { "year": "", "grossSales": "", "grossProfit": "", "netProfit": "", "totalAsset": "", "totalLiabilities": "", "netWorth": "" }
-    ],
+    "summary": [{ "year": "", "grossSales": "", "grossProfit": "", "netProfit": "", "totalAsset": "", "totalLiabilities": "", "netWorth": "" }],
     "cashFlowYears": ["", "", ""],
     "cashFlow": {
       "netProfit": ["", "", ""], "depreciation": ["", "", ""], "changeAssets": ["", "", ""], "changeLiabilities": ["", "", ""],
@@ -501,9 +694,6 @@ Return a single valid JSON object adhering strictly to this structure (leave mis
     "existingMonthlyEmi": "",
     "proposedMonthlyEmi": ""
   },
-  "sanctions": [
-    { "sanction": "", "date": "", "limit": "", "remarks": "" }
-  ],
   "clientParticulars": {
     "name": "", "uniqueCustomerId": "", "awcdMsdAccount": "", "businessType": "", "managementType": "",
     "clientType": "", "keyPersonPhone": "", "address": "", "officeAddress": "", "factoryAddress": "",
@@ -514,18 +704,10 @@ Return a single valid JSON object adhering strictly to this structure (leave mis
     "expiryDate": "", "presentLiability": "", "classificationStatus": "", "rescheduleAmount": "",
     "downPayment": "", "typeOfRescheduling": "", "waiverCompensation": ""
   },
-  "directors": [
-    { "name": "", "age": "", "education": "", "designation": "", "sharePct": "", "experience": "", "netWorth": "" }
-  ],
-  "bankDirectorships": [
-    { "directorName": "", "bankName": "", "designation": "", "sharePct": "", "numShares": "" }
-  ],
-  "creditRating": {
-    "ratedBy": "", "dateOfRating": "", "longTerm": "", "shortTerm": "", "outlook": "", "validity": ""
-  },
-  "iirr": {
-    "quantitativeScore": "", "qualitativeScore": "", "totalScore": "", "financialsDate": "", "analysisDate": "", "grade": ""
-  },
+  "directors": [{ "name": "", "age": "", "education": "", "designation": "", "sharePct": "", "experience": "", "netWorth": "" }],
+  "bankDirectorships": [{ "directorName": "", "bankName": "", "designation": "", "sharePct": "", "numShares": "" }],
+  "creditRating": { "ratedBy": "", "dateOfRating": "", "longTerm": "", "shortTerm": "", "outlook": "", "validity": "" },
+  "iirr": { "quantitativeScore": "", "qualitativeScore": "", "totalScore": "", "financialsDate": "", "analysisDate": "", "grade": "" },
   "dosInfo": {
     "investmentAccountType": "", "totalOutstanding": "", "overdueAmount": "", "reschedulingTimes": "",
     "extensionValidityReason": "", "requiredDownPayment": "", "recoveredDownPaymentCash": "",
@@ -535,7 +717,39 @@ Return a single valid JSON object adhering strictly to this structure (leave mis
     "facility": "", "outstanding": "", "downPayment": "", "tenor": "", "gestation": "", "rateOfReturn": "", "repaymentMethod": ""
   },
   "specialTermsRate": "",
-  "samdCircularDate": "",
+  "samdCircularDate": ""
+}`;
+
+    const batchCPrompt = `${sharedCoreRules}
+
+TASK (BATCH C — Key Points, Justifications, Formal Narratives, Proposal Particulars, Traceability, Branch Proposal Discrepancies & Missing Items):
+- Cross-check EVERY claim in the Branch Proposal against ALL other uploaded documents! Record BOTH conflicting values, sources, and severity in \`discrepancies\`.
+- Justification points (b) fraud/forgery and (c) willful defaulter MUST state "Requires Confirmation — Subject to branch confirmation" unless explicitly evidenced in the documents.
+- Previous Board Decisions MUST NOT assume Nil unless evidenced; state "Requires Confirmation" if unavailable.
+- Never invent committee recommendations (HOIC, MEC, Investment Committee, ICCD, RMD) or meeting dates.
+- Populate \`traceability\` with source provenance for key extracted figures (document name, field name, Grand Total vs Product Total, page ref).
+- Populate \`missingItems\` with every unavailable document or unverified item requiring branch confirmation.
+
+Return ONLY valid JSON:
+{
+  "keyPoints": { "brpdNo": "", "brpdDate": "", "amendmentLetterNo": "", "amendmentDate": "", "narrative": "" },
+  "justification": { "pointA": "", "pointB": "", "pointC": "", "previousBoardDecision": "" },
+  "narratives": {
+    "accountHistory": "", "natureOfBusiness": "", "sourceOfRepayment": "", "valuationReductionExplanation": "",
+    "projectionReasonability": "", "clientPrayerRefDate": "", "clientPrayer": "",
+    "branchProposalRef": "", "branchProposalDate": "", "branchRecommendation": "", "branchVisitReport": "",
+    "iccdRecommendation": "", "rmdRecommendation": "", "imrdObservation": "",
+    "investmentCommitteeRecommendation": "", "mecHoicDate": "", "mecMeetingDate": "", "mecRecommendation": ""
+  },
+  "proposalParticulars": {
+    "hpsmTenureActual": "", "hpsmDownPaymentText": "", "hpsmGestationActual": "",
+    "hpsmBranchTenure": "", "hpsmSamdTenure": "", "hpsmHoicTenure": "", "hpsmMecTenure": "",
+    "hpsmBranchGestation": "", "hpsmSamdGestation": "", "hpsmHoicGestation": "", "hpsmMecGestation": "",
+    "baimTenureActual": "", "baimDownPaymentText": "", "baimGestationActual": "",
+    "baimBranchTenure": "", "baimSamdTenure": "", "baimHoicTenure": "", "baimMecTenure": "",
+    "baimBranchGestation": "", "baimSamdGestation": "", "baimHoicGestation": "", "baimMecGestation": "",
+    "profitServiceNote": ""
+  },
   "traceability": [
     { "fieldPath": "mainTable.principalOS", "label": "Principal (O/S as on)", "value": "", "sourceDoc": "", "sourceField": "Princ Out", "sourceTotalType": "Grand Total", "pageRef": "", "origin": "ai_extracted", "note": "" }
   ],
@@ -547,39 +761,90 @@ Return a single valid JSON object adhering strictly to this structure (leave mis
   ]
 }`;
 
-    const inputBlocks = buildInputBlocks(files, synthesisPrompt);
+    const runBatch = async (prompt: string) => {
+      const inputBlocks =
+        files.length > 0
+          ? buildInputBlocks(files, prompt, masterTemplateText)
+          : [{ type: 'text', text: `${masterTemplateText}\n\n${prompt}` }];
 
-    const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
-      input: inputBlocks as never,
-      system_instruction:
-        'You are an expert banking credit analyst at Sammilito Islami Bank PLC. Return ONLY valid, well-structured JSON matching the exact schema requested. Never invent financial figures, never confuse Grand Total with Product Total, and flag every missing item or cross-document discrepancy clearly.',
-      generation_config: { thinking_level: 'high' },
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-      },
-    });
+      const interaction = await withRetry(() =>
+        ai.interactions.create({
+          model: 'gemini-helium',
+          input: inputBlocks as never,
+          system_instruction: systemInstruction,
+          generation_config: { thinking_level: 'medium' },
+          store: false,
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+          },
+        })
+      );
 
-    const rawText = (interaction.output_text || '').trim();
-    const cleaned = rawText
-      .replace(/^```json\s*/i, '')
-      .replace(/^```\s*/i, '')
-      .replace(/\s*```$/i, '')
-      .trim();
+      const parsed = parseJsonLoose(interaction.output_text);
+      if (!parsed) {
+        throw new Error('Incomplete JSON returned by AI batch.');
+      }
+      return parsed;
+    };
 
-    let synthesized: Record<string, unknown>;
-    try {
-      synthesized = JSON.parse(cleaned);
-    } catch {
-      res.status(502).json({
-        error: 'The AI returned an incomplete JSON structure. Please try synthesizing again with fewer or clearer files.',
-      });
-      return;
+    // Execute all 3 focused synthesis batches simultaneously in parallel for maximum speed
+    const [resA, resB, resC] = await Promise.allSettled([
+      runBatch(batchAPrompt),
+      runBatch(batchBPrompt),
+      runBatch(batchCPrompt),
+    ]);
+
+    // Check for invalid API key error immediately
+    for (const r of [resA, resB, resC]) {
+      if (r.status === 'rejected') {
+        const formatted = formatApiError(r.reason);
+        if (formatted.status === 403) {
+          throw r.reason;
+        }
+      }
     }
 
-    res.json({ memo: synthesized });
+    const warnings: string[] = [];
+    const dataA = resA.status === 'fulfilled' ? resA.value : (warnings.push('Core quantitative batch required fallback — unverified figures marked for confirmation.'), {});
+    const dataB = resB.status === 'fulfilled' ? resB.value : (warnings.push('Financials & client profile batch required fallback — unverified items marked for confirmation.'), {});
+    const dataC = resC.status === 'fulfilled' ? resC.value : (warnings.push('Narratives & verification batch required fallback — narratives marked for confirmation.'), {});
+
+    const pickUnit = (val: unknown): 'BDT' | 'Million' | 'Lakh' =>
+      val === 'BDT' || val === 'Lakh' || val === 'Million' ? val : 'BDT';
+
+    const unitA = pickUnit((dataA as Record<string, unknown>).inputMonetaryUnit);
+    const unitB = pickUnit((dataB as Record<string, unknown>).inputMonetaryUnit || (dataA as Record<string, unknown>).inputMonetaryUnit);
+
+    const existingMissing = Array.isArray((dataC as Record<string, unknown>).missingItems)
+      ? ((dataC as Record<string, unknown>).missingItems as Array<Record<string, unknown>>)
+      : [];
+
+    if (warnings.length > 0) {
+      warnings.forEach((w) => {
+        existingMissing.push({
+          section: 'AI Bulk Synthesis',
+          item: w,
+          requiresBranchConfirmation: true,
+        });
+      });
+    }
+
+    const mergedRaw: Record<string, unknown> = {
+      ...dataB,
+      ...dataA,
+      ...dataC,
+      inputMonetaryUnit: unitA,
+      missingItems: existingMissing,
+    };
+
+    res.json({
+      memo: mergedRaw,
+      batchUnits: { unitA, unitB },
+      sampleScrutinySummary,
+      warnings,
+      timingMs: Date.now() - startedAt,
+    });
   } catch (err) {
     const formatted = formatApiError(err);
     res.status(formatted.status).json({ error: formatted.message });
@@ -588,19 +853,14 @@ Return a single valid JSON object adhering strictly to this structure (leave mis
 
 app.post('/api/memo/regenerate-section', async (req, res) => {
   try {
-    const { sectionKey, sectionLabel, currentMemo, files, instruction } = req.body as {
+    const { sectionKey, sectionLabel, currentMemo, files, instruction, sampleBlueprint, sampleTemplateProfile } = req.body as {
       sectionKey: string;
       sectionLabel: string;
       currentMemo: Record<string, unknown>;
-      files: Array<{
-        id: string;
-        name: string;
-        mimeType: string;
-        base64Data?: string;
-        extractedText?: string;
-        userCategory?: string;
-      }>;
+      files: ServerUploadFile[];
       instruction?: string;
+      sampleBlueprint?: string;
+      sampleTemplateProfile?: SampleTemplateInput;
     };
 
     if (!sectionKey || !sectionLabel) {
@@ -609,13 +869,14 @@ app.post('/api/memo/regenerate-section', async (req, res) => {
     }
 
     const ai = getGeminiClient();
+    const masterTemplateText = buildMasterTemplateDirective(sampleTemplateProfile, sampleBlueprint);
 
-    const prompt = `Draft ONLY the "${sectionLabel}" section for the official Sammilito Islami Bank PLC 8-page Loan Rescheduling Memo.
+    const prompt = `Draft ONLY the "${sectionLabel}" section matching the master sample output format above.
 
-Style requirements:
+Style & verification requirements:
 - Formal, objective, evidence-based banking language suitable for Head Office Investment Committee (HOIC), MEC, and Board consideration.
-- Use ONLY verified facts from the provided documents and current structured memo data below.
-- If supporting evidence is absent, explicitly state what requires branch confirmation rather than fabricating facts.
+- Cross-check Branch Proposal claims against all other provided documents and current structured memo data below.
+- Use ONLY verified facts. If supporting evidence is absent, explicitly state "Requires Confirmation" or "Not Available" rather than fabricating facts, dates, or figures.
 - Express all monetary references in Million BDT with 4 decimal places.
 - Return plain prose text only (no markdown headings or code fences).
 
@@ -633,24 +894,21 @@ ${JSON.stringify({
 ${instruction ? `Additional analyst instruction: ${instruction}` : ''}`;
 
     const inputBlocks = files && files.length > 0
-      ? buildInputBlocks(files, prompt)
-      : [{ type: 'text', text: prompt }];
+      ? buildInputBlocks(files, prompt, masterTemplateText)
+      : [{ type: 'text', text: `${masterTemplateText}\n\n${prompt}` }];
 
-    const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
-      input: inputBlocks as never,
-      system_instruction:
-        'You are a senior Bangladeshi Islamic banking credit analyst. Write concise, formal, evidence-based memo prose without inventing facts, dates, or figures.',
-      generation_config: { thinking_level: 'medium' },
-      store: false,
-    });
+    const interaction = await withRetry(() =>
+      ai.interactions.create({
+        model: 'gemini-helium',
+        input: inputBlocks as never,
+        system_instruction:
+          'You are a senior Bangladeshi Islamic banking credit analyst. Write concise, formal, evidence-based memo prose without inventing facts, dates, or figures. State "Not Available" or "Requires Confirmation" when evidence is missing.',
+        generation_config: { thinking_level: 'low' },
+        store: false,
+      })
+    );
 
-    const content = interaction.output_text?.trim() || '';
-    if (!content) {
-      res.status(502).json({ error: 'No narrative text was generated. Please retry.' });
-      return;
-    }
-
+    const content = interaction.output_text?.trim() || 'Requires Confirmation — Unable to generate verified text from available inputs.';
     res.json({ sectionKey, content });
   } catch (err) {
     const formatted = formatApiError(err);
@@ -666,6 +924,7 @@ async function startServer() {
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
+        allowedHosts: true,
         hmr: false,
         ws: false,
         watch: null,

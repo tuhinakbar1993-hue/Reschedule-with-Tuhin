@@ -1,5 +1,13 @@
 import JSZip from 'jszip';
 
+export interface SampleTableSchema {
+  index: number;
+  rows: number;
+  cols: number;
+  headerCells: string[];
+  rowLabels: string[];
+}
+
 export interface SampleDocxProfile {
   id: string;
   fileName: string;
@@ -36,6 +44,10 @@ export interface SampleDocxProfile {
   secondaryMediaBase64?: string;
   secondaryMediaMime?: string;
   detectedHeadings: string[];
+  tableSchemas?: SampleTableSchema[];
+  sectionSequence?: string[];
+  blueprintExcerpt?: string;
+  aiScrutinySummary?: string;
   summaryText: string;
 }
 
@@ -281,13 +293,63 @@ export async function analyzeSampleDocx(file: File): Promise<SampleDocxProfile> 
     }
   }
 
-  // Detect numbered section headings
+  // Detect numbered section headings, full ordered sequence, table schemas & blueprint excerpt
   const allDocLines = extractTextFromXml(docParsed);
   const detectedHeadings = allDocLines
-    .filter((ln) => /^(\d+\.|SUBJECT:|Agenda No|BOD Memo|Key Points|Justification)/i.test(ln) && ln.length < 110)
-    .slice(0, 18);
+    .filter((ln) => /^(\d+\.|SUBJECT:|Agenda No|BOD Memo|Key Points|Justification|Summary|Particulars|Recommendation|Observation)/i.test(ln) && ln.length < 130)
+    .slice(0, 40);
 
-  const summaryText = `${paperPreset} (${orientation}, ${twipsToMm(pageWidthTwips)}×${twipsToMm(pageHeightTwips)} mm), Font: ${primaryFont} ${bodyFontSizePt}pt, Borders: ${tableBorderStyle} (#${tableBorderColor}), Tables: ${tableCount}, Embedded media: ${mediaKeys.length}.`;
+  const sectionSequence = allDocLines
+    .filter(
+      (ln) =>
+        /^(\d+(\.\d+)?[\.\)]\s+|\(?[a-z]\)\s+|SUBJECT:|Agenda No|BOD Memo|Key Points|Justification|Schedule-\d+)/i.test(ln) &&
+        ln.length <= 150
+    )
+    .slice(0, 60);
+
+  const tableSchemas: SampleTableSchema[] = [];
+  if (docParsed) {
+    const tables = Array.from(docParsed.getElementsByTagNameNS('*', 'tbl'));
+    tables.slice(0, 30).forEach((tblEl, idx) => {
+      const trEls = Array.from(tblEl.children).filter((ch) => ch.localName === 'tr');
+      const getRowTexts = (tr: Element | undefined): string[] => {
+        if (!tr) return [];
+        const tcEls = Array.from(tr.children).filter((ch) => ch.localName === 'tc');
+        return tcEls
+          .map((tc) =>
+            Array.from(tc.getElementsByTagNameNS('*', 't'))
+              .map((t) => t.textContent || '')
+              .join(' ')
+              .replace(/\s+/g, ' ')
+              .trim()
+              .slice(0, 80)
+          )
+          .filter((txt) => txt.length > 0);
+      };
+      const firstRow = getRowTexts(trEls[0]);
+      const colCount = trEls.reduce((max, tr) => {
+        const count = Array.from(tr.children).filter((ch) => ch.localName === 'tc').length;
+        return Math.max(max, count);
+      }, 0);
+      const rowLabels = trEls
+        .slice(1, 20)
+        .map((tr) => getRowTexts(tr)[0] || '')
+        .filter((lbl) => lbl.length > 0)
+        .slice(0, 14);
+      tableSchemas.push({
+        index: idx + 1,
+        rows: trEls.length,
+        cols: colCount,
+        headerCells: firstRow.slice(0, 12),
+        rowLabels,
+      });
+    });
+  }
+
+  const blueprintLines = allDocLines.slice(0, 260).join('\n').slice(0, 10000);
+  const blueprintExcerpt = blueprintLines;
+
+  const summaryText = `${paperPreset} (${orientation}, ${twipsToMm(pageWidthTwips)}×${twipsToMm(pageHeightTwips)} mm), Font: ${primaryFont} ${bodyFontSizePt}pt, Borders: ${tableBorderStyle} (#${tableBorderColor}), Tables: ${tableCount}, Headings: ${detectedHeadings.length}, Embedded media: ${mediaKeys.length}.`;
 
   return {
     id: `tpl-${Date.now()}`,
@@ -318,8 +380,67 @@ export async function analyzeSampleDocx(file: File): Promise<SampleDocxProfile> 
     secondaryMediaBase64,
     secondaryMediaMime,
     detectedHeadings,
+    tableSchemas,
+    sectionSequence,
+    blueprintExcerpt,
     summaryText,
   };
+}
+
+export function stripSampleTemplateMedia(
+  profile: SampleDocxProfile | null | undefined
+): Omit<SampleDocxProfile, 'logoBase64' | 'secondaryMediaBase64'> | undefined {
+  if (!profile) return undefined;
+  const { logoBase64: _l, secondaryMediaBase64: _s, ...light } = profile;
+  return light;
+}
+
+export function buildSampleBlueprintText(
+  profile: Pick<
+    SampleDocxProfile,
+    | 'fileName'
+    | 'summaryText'
+    | 'headerLines'
+    | 'footerLines'
+    | 'detectedHeadings'
+    | 'sectionSequence'
+    | 'tableSchemas'
+    | 'blueprintExcerpt'
+    | 'aiScrutinySummary'
+  > | null | undefined
+): string {
+  if (!profile) return '';
+  const parts: string[] = [
+    `MASTER SAMPLE OUTPUT TEMPLATE: "${profile.fileName}"`,
+    `Layout & Formatting: ${profile.summaryText}`,
+  ];
+  if (profile.headerLines?.length) {
+    parts.push(`Header Lines: ${profile.headerLines.join(' | ')}`);
+  }
+  if (profile.footerLines?.length) {
+    parts.push(`Footer Lines: ${profile.footerLines.join(' | ')}`);
+  }
+  if (profile.aiScrutinySummary) {
+    parts.push(`AI Master Structural Analysis:\n${profile.aiScrutinySummary}`);
+  }
+  const seq = profile.sectionSequence?.length ? profile.sectionSequence : profile.detectedHeadings;
+  if (seq?.length) {
+    parts.push(`Mandatory Section Sequence:\n${seq.map((s, i) => `${i + 1}. ${s}`).join('\n')}`);
+  }
+  if (profile.tableSchemas?.length) {
+    const tblDesc = profile.tableSchemas
+      .slice(0, 22)
+      .map(
+        (tb) =>
+          `Table #${tb.index} (${tb.rows}x${tb.cols}): headers=[${tb.headerCells.join(' | ')}]${tb.rowLabels.length ? `; rows=[${tb.rowLabels.slice(0, 8).join(', ')}]` : ''}`
+      )
+      .join('\n');
+    parts.push(`Table Structures & Fields:\n${tblDesc}`);
+  }
+  if (profile.blueprintExcerpt) {
+    parts.push(`Sample Text/Structure Excerpt:\n${profile.blueprintExcerpt.slice(0, 5000)}`);
+  }
+  return parts.join('\n\n');
 }
 
 export function formatMarginSummary(margins: SampleDocxProfile['margins']): string {

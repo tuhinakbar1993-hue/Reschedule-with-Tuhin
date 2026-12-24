@@ -97,7 +97,7 @@ export const DocumentUploadPanel: React.FC<DocumentUploadPanelProps> = ({
         <button
           type="button"
           onClick={onAnalyzeAll}
-          disabled={documents.length === 0 || isAnalyzing}
+          disabled={isAnalyzing}
           className="crystal-btn crystal-btn-primary px-5 py-2.5 text-sm whitespace-nowrap shrink-0"
         >
           {isAnalyzing ? (

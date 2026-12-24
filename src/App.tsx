@@ -28,7 +28,11 @@ import {
 import { createEmptyMemo, mergeSynthesizedMemo } from './lib/defaultMemo';
 import { recalculateMemoTotals, runDeterministicCrossChecks } from './lib/calculations';
 import { parseUploadedFile } from './lib/fileParser';
-import { SampleDocxProfile } from './lib/sampleTemplate';
+import {
+  buildSampleBlueprintText,
+  SampleDocxProfile,
+  stripSampleTemplateMedia,
+} from './lib/sampleTemplate';
 import {
   clearAllSession,
   clearDeveloperPhoto,
@@ -142,11 +146,21 @@ export default function App() {
   };
 
   const handleAddFiles = async (files: File[], userCategory?: DocumentCategory) => {
-    const newlyParsed: UploadedDocument[] = [];
-    for (const file of files) {
-      const parsed = await parseUploadedFile(file, [...documents, ...newlyParsed], userCategory);
-      newlyParsed.push(parsed);
-    }
+    // Parse all uploaded files in parallel for instant responsiveness
+    const parsedBatch = await Promise.all(
+      files.map((file) => parseUploadedFile(file, documents, userCategory))
+    );
+    const seenHashes = new Set(documents.map((d) => d.hash));
+    const newlyParsed = parsedBatch.map((doc) => {
+      if (seenHashes.has(doc.hash)) {
+        const firstMatch =
+          documents.find((d) => d.hash === doc.hash)?.name ||
+          parsedBatch.find((p) => p.hash === doc.hash && p.id !== doc.id)?.name;
+        return firstMatch ? { ...doc, isDuplicateOf: firstMatch } : doc;
+      }
+      seenHashes.add(doc.hash);
+      return doc;
+    });
     setDocuments((prev) => [...prev, ...newlyParsed]);
     const dupCount = newlyParsed.filter((d) => d.isDuplicateOf).length;
     setStatusNotice({
@@ -154,7 +168,7 @@ export default function App() {
       message:
         dupCount > 0
           ? `Added ${newlyParsed.length} file(s). ${dupCount} duplicate file(s) flagged for review.`
-          : `Added ${newlyParsed.length} file(s) ready for AI scrutiny.`,
+          : `Added ${newlyParsed.length} file(s) ready for bulk AI scrutiny.`,
     });
   };
 
@@ -200,7 +214,11 @@ export default function App() {
     const res = await fetch('/api/documents/analyze', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ files: preparePayloadFiles(targetDocs) }),
+      body: JSON.stringify({
+        files: preparePayloadFiles(targetDocs),
+        sampleTemplateProfile: stripSampleTemplateMedia(sampleTemplate),
+        sampleBlueprint: buildSampleBlueprintText(sampleTemplate),
+      }),
     });
 
     const data = await res.json();
@@ -210,6 +228,12 @@ export default function App() {
         prev.map((d) => (ids.has(d.id) ? { ...d, status: 'error', errorMessage: msg } : d))
       );
       throw new Error(msg);
+    }
+
+    if (data.sampleScrutinySummary && sampleTemplate && !sampleTemplate.aiScrutinySummary) {
+      setSampleTemplate((prev) =>
+        prev ? { ...prev, aiScrutinySummary: String(data.sampleScrutinySummary) } : prev
+      );
     }
 
     const resultList = (data.results || []) as Array<Record<string, unknown>>;
@@ -260,32 +284,33 @@ export default function App() {
     const usableDocs = documents.filter(
       (d) => d.base64Data || (d.extractedText && d.extractedText.trim())
     );
-    if (usableDocs.length === 0) {
-      setAnalysisError(
-        'No document binary or text is loaded in memory. Please upload your source files to synthesize the memo.'
-      );
-      return;
-    }
 
     setAnalysisError(null);
     setIsSynthesizing(true);
     try {
-      const docAnalyses =
-        overrideAnalyses ||
-        documents.map((d) => ({
-          fileId: d.id,
-          fileName: d.name,
-          category: d.confirmedCategory || d.detectedCategory || d.userCategory,
-          documentDate: d.documentDate,
-          customerName: d.customerName,
-          accountNumbers: d.accountNumbers,
-          branchName: d.branchName,
-          currencyUnitDetected: d.currencyUnitDetected,
-          keyFinancialFindings: d.keyFinancialFindings,
-          missingOrUnreadable: d.missingOrUnreadable,
-          summary: d.summary,
-          multiSectionRelevance: d.multiSectionRelevance,
-        }));
+      const existingAnalyses = documents.map((d) => ({
+        fileId: d.id,
+        fileName: d.name,
+        category: d.confirmedCategory || d.detectedCategory || d.userCategory,
+        documentDate: d.documentDate,
+        customerName: d.customerName,
+        accountNumbers: d.accountNumbers,
+        branchName: d.branchName,
+        currencyUnitDetected: d.currencyUnitDetected,
+        keyFinancialFindings: d.keyFinancialFindings,
+        missingOrUnreadable: d.missingOrUnreadable,
+        summary: d.summary,
+        multiSectionRelevance: d.multiSectionRelevance,
+      }));
+
+      const docAnalyses = overrideAnalyses
+        ? [
+            ...existingAnalyses.filter(
+              (ea) => !overrideAnalyses.some((oa) => oa.fileId === ea.fileId)
+            ),
+            ...overrideAnalyses,
+          ]
+        : existingAnalyses;
 
       const res = await fetch('/api/memo/synthesize', {
         method: 'POST',
@@ -295,12 +320,21 @@ export default function App() {
           docAnalyses,
           lockedSections: memo.lockedSections,
           sampleTemplateSummary: sampleTemplate?.summaryText,
+          sampleTemplateProfile: stripSampleTemplateMedia(sampleTemplate),
+          sampleBlueprint: buildSampleBlueprintText(sampleTemplate),
+          currentMemo: memo,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || 'Memo synthesis failed.');
 
-      const merged = mergeSynthesizedMemo(memo, data.memo || {});
+      if (data.sampleScrutinySummary && sampleTemplate && !sampleTemplate.aiScrutinySummary) {
+        setSampleTemplate((prev) =>
+          prev ? { ...prev, aiScrutinySummary: String(data.sampleScrutinySummary) } : prev
+        );
+      }
+
+      const merged = mergeSynthesizedMemo(memo, data.memo || {}, data.batchUnits);
       const autoChecks = runDeterministicCrossChecks(merged);
       const existingIds = new Set(merged.discrepancies.map((x) => x.id));
       merged.discrepancies = [
@@ -308,11 +342,18 @@ export default function App() {
         ...autoChecks.filter((c) => !existingIds.has(c.id)),
       ];
 
+      const elapsedSec =
+        typeof data.timingMs === 'number' ? ` in ${(data.timingMs / 1000).toFixed(1)}s` : '';
+      const hasWarnings = Array.isArray(data.warnings) && data.warnings.length > 0;
       setMemo(merged);
       setStatusNotice({
-        type: 'success',
+        type: hasWarnings ? 'info' : 'success',
         message:
-          'Memo synthesized and normalized to Million BDT (4 decimal places). Review discrepancies and preview all 8 pages.',
+          usableDocs.length === 0
+            ? `Complete memo generated${elapsedSec} with unverified fields clearly marked "Not Available" / "Requires Confirmation".`
+            : hasWarnings
+              ? `Complete memo generated${elapsedSec}. Some unverified sections marked for confirmation.`
+              : `Memo synthesized via parallel bulk scrutiny${elapsedSec} and normalized to Million BDT (4 decimal places). Review discrepancies and preview all 8 pages.`,
       });
       setActiveSection('extracted');
     } catch (err) {
@@ -328,19 +369,25 @@ export default function App() {
     const usable = documents.filter(
       (d) => d.base64Data || (d.extractedText && d.extractedText.trim())
     );
+    // Avoid redundant re-analysis of files already successfully analyzed
+    const pendingDocs = usable.filter((d) => d.status !== 'analyzed');
+
+    setAnalysisError(null);
+    setActiveSection('analysis');
+
     if (usable.length === 0) {
-      setStatusNotice({
-        type: 'error',
-        message: 'Please attach readable PDF, DOCX, XLSX, or image files before analysis.',
-      });
+      await handleSynthesizeMemo();
       return;
     }
 
-    setAnalysisError(null);
+    if (pendingDocs.length === 0) {
+      await handleSynthesizeMemo();
+      return;
+    }
+
     setIsAnalyzing(true);
-    setActiveSection('analysis');
     try {
-      const analyses = await analyzeDocumentBatch(usable);
+      const analyses = await analyzeDocumentBatch(pendingDocs);
       setIsAnalyzing(false);
       await handleSynthesizeMemo(analyses || undefined);
     } catch (err) {
@@ -385,6 +432,8 @@ export default function App() {
           sectionLabel: label,
           currentMemo: memo,
           files: preparePayloadFiles(usable),
+          sampleTemplateProfile: stripSampleTemplateMedia(sampleTemplate),
+          sampleBlueprint: buildSampleBlueprintText(sampleTemplate),
         }),
       });
       const data = await res.json();
