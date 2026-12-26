@@ -7,11 +7,21 @@ import {
   UploadedDocument,
 } from '../types/memo';
 
+export interface ProcessingProgress {
+  stage: string;
+  completed: number;
+  total: number;
+  active: number;
+  percent: number;
+  elapsedSec: number;
+}
+
 interface AnalysisDashboardProps {
   documents: UploadedDocument[];
   discrepancies: DiscrepancyItem[];
   isAnalyzing: boolean;
   isSynthesizing: boolean;
+  processingProgress?: ProcessingProgress | null;
   analysisError: string | null;
   onConfirmCategory: (docId: string, category: DocumentCategory) => void;
   onReExtractDoc: (docId: string) => Promise<void>;
@@ -25,6 +35,7 @@ export const AnalysisDashboard: React.FC<AnalysisDashboardProps> = ({
   discrepancies,
   isAnalyzing,
   isSynthesizing,
+  processingProgress,
   analysisError,
   onConfirmCategory,
   onReExtractDoc,
@@ -101,16 +112,27 @@ export const AnalysisDashboard: React.FC<AnalysisDashboardProps> = ({
 
       {(isAnalyzing || isSynthesizing) && (
         <div className="glass-panel-palette rounded-2xl p-4 space-y-2">
-          <div className="flex items-center justify-between text-xs font-semibold th-ink">
-            <span>
-              {isAnalyzing
-                ? 'Scrutinizing uploaded documents and extracting structured tables...'
-                : 'Cross-referencing all documents and building memo sections...'}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold th-ink">
+            <span className="flex items-center gap-2">
+              <RefreshCw className="w-3.5 h-3.5 animate-spin th-ink-accent shrink-0" />
+              <span>
+                {processingProgress?.stage ||
+                  (isAnalyzing
+                    ? 'Scrutinizing uploaded documents and extracting structured tables...'
+                    : 'Cross-referencing all documents and building memo sections...')}
+              </span>
             </span>
-            <span className="th-ink-accent">In progress</span>
+            <span className="font-mono tabular-nums th-ink-accent">
+              {processingProgress
+                ? `${processingProgress.total > 0 ? `${processingProgress.completed}/${processingProgress.total} · ` : ''}${processingProgress.active > 0 ? `${processingProgress.active} parallel · ` : ''}${processingProgress.elapsedSec.toFixed(1)}s`
+                : 'In progress'}
+            </span>
           </div>
           <div className="progress-track">
-            <div className="progress-fill w-4/5" />
+            <div
+              className="progress-fill transition-all duration-300"
+              style={{ width: `${processingProgress?.percent ?? (isAnalyzing ? 48 : 84)}%` }}
+            />
           </div>
         </div>
       )}

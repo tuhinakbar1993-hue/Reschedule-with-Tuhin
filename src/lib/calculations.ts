@@ -536,5 +536,155 @@ export function runDeterministicCrossChecks(memo: ReschedulingMemoData): Discrep
     });
   }
 
+  // 5. Cross-section Outstanding consistency check (Main Table vs DOS vs Facility Particulars)
+  const dosOS = parseNumeric(memo.dosInfo.totalOutstanding);
+  if (grand !== null && dosOS !== null && Math.abs(grand - dosOS) > 0.01) {
+    auto.push({
+      id: 'auto-os-main-vs-dos',
+      field: 'Outstanding Liability Reconciliation (Main Table vs Section 22 DOS)',
+      description:
+        'Total outstanding in the Main Rescheduling Table differs from Section 22 (DOS table). Reconcile across all sections before finalizing the IC Memo.',
+      sourceA: 'Main Table Grand-Total',
+      valueA: `${formatMillion(grand)} Million`,
+      sourceB: 'Section 22 DOS Total Outstanding',
+      valueB: `${formatMillion(dosOS)} Million`,
+      severity: 'critical',
+    });
+  }
+
+  // 6. Cross-section Down Payment consistency check (Note vs Section 22 DOS)
+  const dpPaidNum = parseNumeric(memo.downPayment.paidAmount);
+  const dosDpCash = parseNumeric(memo.dosInfo.recoveredDownPaymentCash);
+  if (dpPaidNum !== null && dosDpCash !== null && Math.abs(dpPaidNum - dosDpCash) > 0.01) {
+    auto.push({
+      id: 'auto-dp-main-vs-dos',
+      field: 'Down Payment Reconciliation (Page 1 vs Section 22 DOS)',
+      description:
+        'Down payment paid/evidenced on Page 1 differs from Section 22 DOS recovered down payment in cash.',
+      sourceA: 'Page 1 Down Payment Paid',
+      valueA: `${formatMillion(dpPaidNum)} Million`,
+      sourceB: 'Section 22 DOS Recovered Cash',
+      valueB: `${formatMillion(dosDpCash)} Million`,
+      severity: 'warning',
+    });
+  }
+
+  // 7. Projected cash-flow serviceability check (Annual Installment vs Projected Operating Cash Flow)
+  const annEmi = parseNumeric(memo.projectedFinancials.totalAnnualInstallment);
+  const opCashVals = (memo.projectedFinancials.cashFlow.operatingNet || [])
+    .map(parseNumeric)
+    .filter((v): v is number => v !== null);
+  if (annEmi !== null && annEmi > 0 && opCashVals.length > 0) {
+    const firstYrOpCf = opCashVals[0];
+    if (firstYrOpCf < annEmi) {
+      auto.push({
+        id: 'auto-dscr-shortfall',
+        field: 'Installment Serviceability (Projected Cash Flow vs Annual EMI)',
+        description:
+          'First-year projected net operating cash flow is lower than the proposed total annual installment obligation. Address repayment sustainability and risk mitigants in the IC Memo.',
+        sourceA: 'Projected Operating Cash Flow (Yr 1)',
+        valueA: `${formatMillion(firstYrOpCf)} Million`,
+        sourceB: 'Total Annual Installment (EMI × 12)',
+        valueB: `${formatMillion(annEmi)} Million`,
+        severity: 'warning',
+      });
+    }
+  }
+
   return auto;
 }
+
+/**
+ * Synchronizes blank mirror fields across IC Memo sections from verified primary sources
+ * without ever overwriting existing non-empty values (preserving conflicts for discrepancy review)
+ * or touching user-locked sections.
+ */
+export function syncCrossSectionConsistency(
+  memo: ReschedulingMemoData,
+  locked: Set<string> = new Set(memo.lockedSections || [])
+): ReschedulingMemoData {
+  const next: ReschedulingMemoData = structuredClone(memo);
+  const blank = (v: string | undefined | null) => !v || !v.trim() || isMissingMarker(v);
+
+  // Header & Main Table mode / date alignment
+  if (!locked.has('header') && !locked.has('mainTable')) {
+    if (blank(next.header.facilityMode) && !blank(next.mainTable.mode)) {
+      next.header.facilityMode = next.mainTable.mode;
+    } else if (blank(next.mainTable.mode) && !blank(next.header.facilityMode)) {
+      next.mainTable.mode = next.header.facilityMode;
+    }
+    if (blank(next.liabilityAsOnDate) && !blank(next.mainTable.asOnDate)) {
+      next.liabilityAsOnDate = next.mainTable.asOnDate;
+    }
+  }
+
+  // Client Particulars mirrored from Header & Main Table when empty
+  if (!locked.has('clientParticulars')) {
+    if (blank(next.clientParticulars.name) && !blank(next.header.accountName)) {
+      next.clientParticulars.name = next.header.accountName;
+    }
+    if (blank(next.clientParticulars.modeOfInvestment) && !blank(next.mainTable.mode)) {
+      next.clientParticulars.modeOfInvestment = next.mainTable.mode;
+    }
+    if (blank(next.clientParticulars.limitOfInvestment) && !blank(next.mainTable.limitOriginal)) {
+      next.clientParticulars.limitOfInvestment = `${next.mainTable.limitOriginal} Million`;
+    }
+    if (blank(next.clientParticulars.presentLiability) && !blank(next.mainTable.grandTotalOS)) {
+      next.clientParticulars.presentLiability = `${next.mainTable.grandTotalOS} Million${next.mainTable.asOnDate && !isMissingMarker(next.mainTable.asOnDate) ? ` as on ${next.mainTable.asOnDate}` : ''}`;
+    }
+    if (blank(next.clientParticulars.rescheduleAmount) && !blank(next.mainTable.grandTotalRsd)) {
+      next.clientParticulars.rescheduleAmount = `${next.mainTable.grandTotalRsd} Million`;
+    }
+    if (blank(next.clientParticulars.downPayment) && !blank(next.downPayment.paidAmount)) {
+      next.clientParticulars.downPayment = `${next.downPayment.paidAmount} Million${next.downPayment.percentage ? ` (${next.downPayment.percentage}%)` : ''}`;
+    }
+    if (blank(next.clientParticulars.typeOfRescheduling) && !blank(next.header.reschedulingOrdinal) && !next.header.reschedulingOrdinal.includes('1st/2nd/3rd')) {
+      next.clientParticulars.typeOfRescheduling = next.header.reschedulingOrdinal;
+    }
+  }
+
+  // DOS Section 22 mirrored from verified primary sections when blank
+  if (!locked.has('dosInfo')) {
+    if (blank(next.dosInfo.investmentAccountType) && !blank(next.mainTable.mode)) {
+      next.dosInfo.investmentAccountType = next.mainTable.mode;
+    }
+    if (blank(next.dosInfo.totalOutstanding) && !blank(next.mainTable.grandTotalOS)) {
+      next.dosInfo.totalOutstanding = next.mainTable.grandTotalOS;
+    }
+    if (blank(next.dosInfo.requiredDownPayment) && !blank(next.downPayment.requiredAmount)) {
+      next.dosInfo.requiredDownPayment = next.downPayment.requiredAmount;
+    }
+    if (blank(next.dosInfo.recoveredDownPaymentCash) && !blank(next.downPayment.paidAmount)) {
+      next.dosInfo.recoveredDownPaymentCash = next.downPayment.paidAmount;
+    }
+    if (blank(next.dosInfo.reschedulingTimes) && !blank(next.header.reschedulingOrdinal) && !next.header.reschedulingOrdinal.includes('1st/2nd/3rd')) {
+      next.dosInfo.reschedulingTimes = next.header.reschedulingOrdinal;
+    }
+  }
+
+  // Section 23 Facility Particulars mirrored when blank
+  if (!locked.has('facilityParticulars')) {
+    if (blank(next.facilityParticulars.facility) && !blank(next.mainTable.mode)) {
+      next.facilityParticulars.facility = next.mainTable.mode;
+    }
+    if (blank(next.facilityParticulars.outstanding) && !blank(next.mainTable.grandTotalOS)) {
+      next.facilityParticulars.outstanding = `Tk. ${next.mainTable.grandTotalOS} Million${next.mainTable.asOnDate && !isMissingMarker(next.mainTable.asOnDate) ? ` as on ${next.mainTable.asOnDate}` : ''}`;
+    }
+    if (blank(next.facilityParticulars.downPayment) && !blank(next.downPayment.paidAmount)) {
+      next.facilityParticulars.downPayment = `Tk. ${next.downPayment.paidAmount} Million${next.downPayment.percentage ? ` (${next.downPayment.percentage}%)` : ''}${next.downPayment.accountNo && !isMissingMarker(next.downPayment.accountNo) ? ` in A/C ${next.downPayment.accountNo}` : ''}`;
+    }
+  }
+
+  // Key Points BRPD circular mirrored from Header when empty
+  if (!locked.has('keyPoints')) {
+    if (blank(next.keyPoints.brpdNo) && !blank(next.header.brpdCircularNo)) {
+      next.keyPoints.brpdNo = next.header.brpdCircularNo;
+    }
+    if (blank(next.keyPoints.brpdDate) && !blank(next.header.brpdCircularDate)) {
+      next.keyPoints.brpdDate = next.header.brpdCircularDate;
+    }
+  }
+
+  return next;
+}
+

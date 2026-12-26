@@ -1,5 +1,9 @@
 import { CIB_STATUS_ROWS, ReschedulingMemoData } from '../types/memo';
-import { normalizeSynthesizedMemoToMillion, recalculateMemoTotals } from './calculations';
+import {
+  normalizeSynthesizedMemoToMillion,
+  recalculateMemoTotals,
+  syncCrossSectionConsistency,
+} from './calculations';
 
 export function createEmptyMemo(): ReschedulingMemoData {
   const cibRows: ReschedulingMemoData['cib']['rows'] = {};
@@ -694,12 +698,33 @@ export function mergeSynthesizedMemo(
   base.lockedSections = Array.from(locked);
   base.lastSynthesizedAt = new Date().toISOString();
 
+  // Preserve exact uploaded sample slot replacements (merged with any existing replacements)
+  if (raw.templateReplacements && typeof raw.templateReplacements === 'object') {
+    const cleanMap: Record<string, string> = { ...(current.templateReplacements || {}) };
+    for (const [k, v] of Object.entries(raw.templateReplacements as Record<string, unknown>)) {
+      if (typeof k === 'string' && v !== null && v !== undefined) {
+        const strVal = String(v).trim();
+        if (strVal.length > 0) cleanMap[k] = strVal;
+      }
+    }
+    base.templateReplacements = cleanMap;
+  } else if (current.templateReplacements) {
+    base.templateReplacements = current.templateReplacements;
+  }
+
+  if (typeof raw.templateProfileId === 'string' && raw.templateProfileId) {
+    base.templateProfileId = raw.templateProfileId;
+  } else if (current.templateProfileId) {
+    base.templateProfileId = current.templateProfileId;
+  }
+
   const unit =
     raw.inputMonetaryUnit === 'BDT' || raw.inputMonetaryUnit === 'Lakh' || raw.inputMonetaryUnit === 'Million'
       ? raw.inputMonetaryUnit
       : 'BDT';
 
   const normalized = normalizeSynthesizedMemoToMillion(base, unit, batchUnits);
-  const completed = ensureCompleteOutputFields(normalized, locked);
+  const synced = syncCrossSectionConsistency(normalized, locked);
+  const completed = ensureCompleteOutputFields(synced, locked);
   return recalculateMemoTotals(completed);
 }

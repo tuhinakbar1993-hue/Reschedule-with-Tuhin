@@ -62,6 +62,29 @@ function formatApiError(err: unknown): { status: number; message: string } {
   return { status: e?.status && e.status >= 400 && e.status < 600 ? e.status : 500, message: msg };
 }
 
+function extractInteractionText(interaction: {
+  output_text?: string;
+  steps?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }> }>;
+}): string {
+  if (typeof interaction.output_text === 'string' && interaction.output_text.trim().length > 0) {
+    return interaction.output_text;
+  }
+  if (Array.isArray(interaction.steps)) {
+    let combined = '';
+    for (const step of interaction.steps) {
+      if (step?.type === 'model_output' && Array.isArray(step.content)) {
+        for (const part of step.content) {
+          if (part?.type === 'text' && typeof part.text === 'string') {
+            combined += part.text;
+          }
+        }
+      }
+    }
+    return combined;
+  }
+  return '';
+}
+
 function parseJsonLoose(raw: string | undefined | null): Record<string, unknown> | null {
   if (!raw) return null;
   const cleaned = raw
@@ -114,7 +137,7 @@ async function withRetry<T>(fn: () => Promise<T>, maxRetries = 2): Promise<T> {
         msg.includes('DEADLINE_EXCEEDED') ||
         msg.includes('fetch failed');
       if (!isTransient) throw err;
-      const delay = 450 * Math.pow(2, attempt) + Math.floor(Math.random() * 250);
+      const delay = 250 * Math.pow(2, attempt) + Math.floor(Math.random() * 150);
       await new Promise((r) => setTimeout(r, delay));
     }
   }
@@ -144,6 +167,7 @@ async function mapWithConcurrency<T, R>(
 
 type ServerUploadFile = {
   id?: string;
+  fileHash?: string;
   name: string;
   mimeType: string;
   base64Data?: string;
@@ -176,8 +200,30 @@ type PendingChunkUpload = {
 
 const UPLOAD_CACHE_TTL_MS = 60 * 60 * 1000;
 const MAX_CACHE_TOTAL_BYTES = 150 * 1024 * 1024;
+const MAX_ANALYSIS_CACHE_ENTRIES = 250;
+const MAX_SAMPLE_AUDIT_CACHE_ENTRIES = 50;
 const uploadedFileCache = new Map<string, CachedUploadFile>();
 const pendingChunkUploads = new Map<string, PendingChunkUpload>();
+const docAnalysisCache = new Map<string, { result: Record<string, unknown>; updatedAt: number }>();
+const sampleAuditCache = new Map<string, { summary: string; updatedAt: number }>();
+
+function compactTextForPrompt(raw: string): string {
+  return raw
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function getSampleCacheKey(profile: SampleTemplateInput): string {
+  return [
+    profile.fileName || '',
+    profile.tableSchemas?.length || 0,
+    profile.nestedTableCount || 0,
+    profile.mergedCellCount || 0,
+    profile.sectionCount || 0,
+    profile.pageBreakCount || 0,
+  ].join('|');
+}
 
 function pruneUploadCache() {
   const now = Date.now();
@@ -189,6 +235,28 @@ function pruneUploadCache() {
   for (const [key, pending] of pendingChunkUploads.entries()) {
     if (now - pending.updatedAt > UPLOAD_CACHE_TTL_MS) {
       pendingChunkUploads.delete(key);
+    }
+  }
+  for (const [key, entry] of docAnalysisCache.entries()) {
+    if (now - entry.updatedAt > UPLOAD_CACHE_TTL_MS) {
+      docAnalysisCache.delete(key);
+    }
+  }
+  if (docAnalysisCache.size > MAX_ANALYSIS_CACHE_ENTRIES) {
+    const oldest = Array.from(docAnalysisCache.entries()).sort((a, b) => a[1].updatedAt - b[1].updatedAt);
+    for (const [k] of oldest.slice(0, docAnalysisCache.size - MAX_ANALYSIS_CACHE_ENTRIES)) {
+      docAnalysisCache.delete(k);
+    }
+  }
+  for (const [key, entry] of sampleAuditCache.entries()) {
+    if (now - entry.updatedAt > UPLOAD_CACHE_TTL_MS) {
+      sampleAuditCache.delete(key);
+    }
+  }
+  if (sampleAuditCache.size > MAX_SAMPLE_AUDIT_CACHE_ENTRIES) {
+    const oldest = Array.from(sampleAuditCache.entries()).sort((a, b) => a[1].updatedAt - b[1].updatedAt);
+    for (const [k] of oldest.slice(0, sampleAuditCache.size - MAX_SAMPLE_AUDIT_CACHE_ENTRIES)) {
+      sampleAuditCache.delete(k);
     }
   }
   let totalBytes = 0;
@@ -227,19 +295,21 @@ function selectFilesForSynthesis(
   resolvedFiles: ServerUploadFile[],
   docAnalyses: Array<Record<string, unknown>>
 ): ServerUploadFile[] {
-  const analyzedIds = new Set(
+  const richlyAnalyzedIds = new Set(
     docAnalyses
-      .filter(
-        (a) =>
-          typeof a.fileId === 'string' &&
+      .filter((a) => {
+        const hasValidId = typeof a.fileId === 'string';
+        const hasSummary =
           typeof a.summary === 'string' &&
           a.summary.trim().length > 20 &&
-          !a.summary.startsWith('Partial scrutiny notice:')
-      )
+          !a.summary.startsWith('Partial scrutiny notice:');
+        const findingsCount = Array.isArray(a.keyFinancialFindings) ? a.keyFinancialFindings.length : 0;
+        return hasValidId && hasSummary && findingsCount >= 2;
+      })
       .map((a) => String(a.fileId))
   );
 
-  const MAX_SYNTH_BINARY_CHARS = 10 * 1024 * 1024;
+  const MAX_SYNTH_BINARY_CHARS = 8 * 1024 * 1024;
   let binaryBudgetUsed = 0;
   const selected: ServerUploadFile[] = [];
 
@@ -248,7 +318,7 @@ function selectFilesForSynthesis(
       selected.push({ ...f, base64Data: undefined });
       continue;
     }
-    if (f.base64Data && !analyzedIds.has(f.id || '')) {
+    if (f.base64Data && !richlyAnalyzedIds.has(f.id || '')) {
       if (binaryBudgetUsed + f.base64Data.length <= MAX_SYNTH_BINARY_CHARS) {
         binaryBudgetUsed += f.base64Data.length;
         selected.push(f);
@@ -258,7 +328,20 @@ function selectFilesForSynthesis(
   return selected;
 }
 
+type SampleTemplateSlotInput = {
+  slotId: string;
+  kind?: string;
+  originalText: string;
+  isPlaceholder?: boolean;
+  context?: string;
+  sectionHeading?: string;
+  rowLabel?: string;
+  colHeader?: string;
+  nestedDepth?: number;
+};
+
 type SampleTemplateInput = {
+  id?: string;
   fileName?: string;
   summaryText?: string;
   headerLines?: string[];
@@ -271,9 +354,21 @@ type SampleTemplateInput = {
     cols: number;
     headerCells: string[];
     rowLabels: string[];
+    gridColWidths?: number[];
+    nestedTableCount?: number;
+    mergedCellCount?: number;
+    depth?: number;
   }>;
   blueprintExcerpt?: string;
   aiScrutinySummary?: string;
+  fontStylesSummary?: string;
+  alignmentProfile?: string;
+  shadingColors?: string[];
+  nestedTableCount?: number;
+  mergedCellCount?: number;
+  pageBreakCount?: number;
+  sectionCount?: number;
+  templateSlots?: SampleTemplateSlotInput[];
 };
 
 function buildMasterTemplateDirective(
@@ -287,7 +382,16 @@ function buildMasterTemplateDirective(
   } else if (sampleTemplateProfile?.fileName) {
     parts.push(`MASTER SAMPLE OUTPUT TEMPLATE: "${sampleTemplateProfile.fileName}"`);
     if (sampleTemplateProfile.summaryText) {
-      parts.push(`Layout & Formatting: ${sampleTemplateProfile.summaryText}`);
+      parts.push(`Layout & Formatting DNA: ${sampleTemplateProfile.summaryText}`);
+    }
+    if (sampleTemplateProfile.fontStylesSummary) {
+      parts.push(`Typography & Styles: ${sampleTemplateProfile.fontStylesSummary}`);
+    }
+    if (sampleTemplateProfile.alignmentProfile) {
+      parts.push(`Paragraph Alignment Profile: ${sampleTemplateProfile.alignmentProfile}`);
+    }
+    if (sampleTemplateProfile.shadingColors?.length) {
+      parts.push(`Table Shading Colors: ${sampleTemplateProfile.shadingColors.join(', ')}`);
     }
     if (sampleTemplateProfile.headerLines?.length) {
       parts.push(`Header Lines: ${sampleTemplateProfile.headerLines.join(' | ')}`);
@@ -296,40 +400,41 @@ function buildMasterTemplateDirective(
       parts.push(`Footer Lines: ${sampleTemplateProfile.footerLines.join(' | ')}`);
     }
     if (sampleTemplateProfile.aiScrutinySummary) {
-      parts.push(`AI Master Structural Analysis:\n${sampleTemplateProfile.aiScrutinySummary}`);
+      parts.push(`AI Master Structural Audit:\n${sampleTemplateProfile.aiScrutinySummary}`);
     }
     const seq = sampleTemplateProfile.sectionSequence?.length
       ? sampleTemplateProfile.sectionSequence
       : sampleTemplateProfile.detectedHeadings;
     if (seq?.length) {
-      parts.push(`Mandatory Section Sequence:\n${seq.map((s, i) => `${i + 1}. ${s}`).join('\n')}`);
+      parts.push(`Mandatory Exact Section Sequence:\n${seq.map((s, i) => `${i + 1}. ${s}`).join('\n')}`);
     }
     if (sampleTemplateProfile.tableSchemas?.length) {
       const tblDesc = sampleTemplateProfile.tableSchemas
-        .slice(0, 22)
+        .slice(0, 35)
         .map(
           (tb) =>
-            `Table #${tb.index} (${tb.rows}x${tb.cols}): headers=[${tb.headerCells.join(' | ')}]${tb.rowLabels.length ? `; rows=[${tb.rowLabels.slice(0, 8).join(', ')}]` : ''}`
+            `Table #${tb.index}${tb.depth ? ` [Nested d${tb.depth}]` : ''} (${tb.rows}x${tb.cols}${tb.mergedCellCount ? `, ${tb.mergedCellCount} merges` : ''}${tb.nestedTableCount ? `, ${tb.nestedTableCount} nested` : ''}): headers=[${tb.headerCells.join(' | ')}]${tb.rowLabels.length ? `; rows=[${tb.rowLabels.slice(0, 12).join(', ')}]` : ''}`
         )
         .join('\n');
-      parts.push(`Table Structures & Fields:\n${tblDesc}`);
+      parts.push(`Table & Nested Table Structures:\n${tblDesc}`);
     }
-    if (sampleTemplateProfile.blueprintExcerpt) {
-      parts.push(`Sample Content/Structure Excerpt:\n${sampleTemplateProfile.blueprintExcerpt.slice(0, 5000)}`);
+    if (sampleTemplateProfile.blueprintExcerpt && !sampleTemplateProfile.aiScrutinySummary) {
+      parts.push(`Sample Full Structure/Content Excerpt:\n${sampleTemplateProfile.blueprintExcerpt.slice(0, 9000)}`);
     }
   } else if (sampleTemplateSummary) {
     parts.push(`MASTER SAMPLE OUTPUT REFERENCE: ${sampleTemplateSummary}`);
   }
 
   if (parts.length === 0) {
-    return `MASTER TEMPLATE: Official 8-page Sammilito Islami Bank PLC (Union Bank Unit, SAMD) Loan Rescheduling Memo covering all 26 numbered sections, tables, headings, and signatory block.`;
+    return `MASTER TEMPLATE: Official 8-page Sammilito Islami Bank PLC (Union Bank Unit, SAMD) Investment Committee Rescheduling Memo covering all 26 numbered sections, tables, nested tables, headings, clauses, and signatory block.`;
   }
 
-  return `=== STEP 0 — MANDATORY MASTER SAMPLE OUTPUT ANALYSIS (READ FIRST) ===
-The uploaded sample output format below is the AUTHORITATIVE MASTER REFERENCE.
-Preserve its exact layout, structure, headings, section sequence, table arrangement, columns, rows, and formatting presentation. Do NOT invent a new template or redesign it.
+  return `=== STEP 0 — MANDATORY MASTER SAMPLE FORMAT AUDIT (HIGHEST PRIORITY) ===
+The uploaded default Investment Committee (IC) Memo sample below is the AUTHORITATIVE MASTER FORMATTING TEMPLATE & MANDATORY OUTPUT STANDARD.
+You MUST replicate its exact layout, page size, orientation, margins, headers, footers, page numbering, font family/sizes/styles, alignment, indentation, line spacing, heading hierarchy, numbering, bullets, section sequence, table dimensions, column widths, merged cells, nested tables, borders, shading, and pagination.
+Do NOT redesign, simplify, modernize, rearrange, or invent a new layout. Replace placeholder/illustrative content with verified client data extracted from ALL uploaded documents while preserving original formatting structure verbatim.
 ${parts.join('\n\n')}
-=== END MASTER SAMPLE OUTPUT REFERENCE ===`;
+=== END MASTER SAMPLE FORMAT REFERENCE ===`;
 }
 
 function buildInputBlocks(
@@ -355,7 +460,7 @@ function buildInputBlocks(
     if (f.extractedText && f.extractedText.trim().length > 0) {
       blocks.push({
         type: 'text',
-        text: f.extractedText.slice(0, 95000),
+        text: compactTextForPrompt(f.extractedText).slice(0, 150000),
       });
     } else if (f.base64Data && (f.mimeType === 'application/pdf' || f.mimeType.startsWith('image/'))) {
       blocks.push({
@@ -379,6 +484,14 @@ async function scrutinizeSampleTemplate(
   ai: GoogleGenAI,
   sampleTemplateProfile: SampleTemplateInput
 ): Promise<string> {
+  pruneUploadCache();
+  const cacheKey = getSampleCacheKey(sampleTemplateProfile);
+  const cached = sampleAuditCache.get(cacheKey);
+  if (cached) {
+    cached.updatedAt = Date.now();
+    return cached.summary;
+  }
+
   const masterRef = buildMasterTemplateDirective(sampleTemplateProfile);
   const interaction = await withRetry(() =>
     ai.interactions.create({
@@ -388,22 +501,27 @@ async function scrutinizeSampleTemplate(
           type: 'text',
           text: `${masterRef}
 
-Analyze this uploaded sample output template thoroughly as the master blueprint before processing client documents.
-Provide a concise, crisp structural briefing (max 280 words) covering:
-1. Exact section sequence and key headings.
-2. Key tables, columns, rows, and fields that must be populated.
-3. Formatting/presentation conventions (header, footer, page setup, numbering, units, style).
-4. Critical verification fields (Branch Proposal, Outstanding, Performance, CIB, Valuation, Financials, Down Payment).
+Perform a comprehensive, page-by-page structural & formatting audit of this uploaded default Investment Committee (IC) Memo sample template BEFORE processing client documents.
+Provide a crisp, authoritative master blueprint (max 420 words) covering:
+1. Exact page setup (paper size, orientation, margins, sections, explicit page breaks, headers, footers, page numbering).
+2. Exact typography & visual conventions (font family, body/heading sizes, bold/italic/underline, alignment, indentation, line spacing, borders, shading colors).
+3. Complete ordered sequence of every heading, subheading, numbered section, paragraph block, schedule, and annexure.
+4. Every table and nested table (dimensions, merged cells, column headers, row labels, total rows, dynamic repeating rows).
+5. All placeholder / illustrative fields to replace vs. static regulatory/institutional wording that must stay untouched verbatim.
 Return plain text only.`,
         },
       ],
       system_instruction:
-        'You are a precision document-structure analyst. Summarize an uploaded banking memo template accurately as a master generation blueprint. Never invent sections absent from the template.',
+        'You are an expert banking document-architecture and OOXML formatting auditor. Inspect the uploaded Investment Committee (IC) Memo template thoroughly as the mandatory master replication standard. Never invent or omit sections, tables, or nested tables.',
       generation_config: { thinking_level: 'low' },
       store: false,
     })
   );
-  return (interaction.output_text || '').trim();
+  const summary = extractInteractionText(interaction).trim();
+  if (summary) {
+    sampleAuditCache.set(cacheKey, { summary, updatedAt: Date.now() });
+  }
+  return summary;
 }
 
 app.get('/api/health', (_req, res) => {
@@ -563,23 +681,41 @@ app.post('/api/documents/analyze', async (req, res) => {
       sampleBlueprint
     );
 
-    // Bulk parallel batch scrutiny across all uploaded documents (up to 6 concurrent)
-    const results = await mapWithConcurrency(resolvedFiles, 6, async (file) => {
+    // Bulk parallel batch scrutiny across all uploaded documents (up to 10 concurrent) with result caching
+    const templateCacheTag = sampleTemplateProfile?.id || 'default';
+    const results = await mapWithConcurrency(resolvedFiles, 10, async (file) => {
       try {
-        const prompt = `You are a senior Bangladeshi Islamic banking credit analyst scrutinizing supporting document "${file.name}" for the master output template above.
+        const analysisCacheKey = file.fileHash ? `${file.fileHash}:${templateCacheTag}` : '';
+        if (analysisCacheKey) {
+          const cached = docAnalysisCache.get(analysisCacheKey);
+          if (cached) {
+            cached.updatedAt = Date.now();
+            return {
+              ...cached.result,
+              fileId: file.id,
+              fileName: file.name,
+              fromCache: true,
+            };
+          }
+        }
 
-Examine EVERY detail of "${file.name}" thoroughly (scanned pages, financial tables, handwritten annotations if legible, multi-page content, Grand Total vs Product Total distinctions, dates, account numbers, Branch Proposal claims, and surveyor valuations).
+        const prompt = `You are a senior Bangladeshi Islamic banking investment analyst scrutinizing supporting document "${file.name}" for the master Investment Committee (IC) Memo sample format above.
+
+Examine EVERY page, table, nested table, footnote, and legible annotation of "${file.name}" thoroughly (Grand Total vs Product Total distinctions, dates, account/deal numbers, Branch Proposal claims, repayment history, installment schedules, classification status, collateral deeds, surveyor valuations, legal notices, audit remarks, financial ratios, and regulatory circular references).
 
 Classify it strictly into ONE of these exact categories:
 ${DOC_CATEGORIES.map((c) => `- ${c}`).join('\n')}
 
-Recognition & extraction rules:
-- Customer Outstanding Reports contain columns like "Princ Out", "Charge", "Profit Out", "Compensation", "Unapplied Pro", "NET Out" and Grand Total rows.
-- Performance / Repayment Reports contain "Product Name", "Recovery Amt.", "Product Total", and "Customer Total" fields plus the report "as on" date.
-- Latest Valuation Reports contain Market Value (MV) and Forced Sale Value (FSV) assessments by Branch/Surveyor/AV Cell.
-- Branch Proposals contain proposed rescheduling terms, tenure, down payment, gestation, limits (Original / RSD), justification, classification, legal/CIB claims, and branch recommendation — extract ALL claims accurately so they can be cross-checked against all other uploaded documents!
-- Account Statement (Down Payment) shows bank transactions, account number, balance as on date, and deposit evidence.
-- Other Supporting Documents includes ANY extra relevant records (legal notices, court orders, audit replies, regulatory letters, trade licenses, TIN/BIN/RJSC certificates, IRC/ERC, fire/environment certificates, credit rating reports, insurance policies, personal guarantees, director profiles, board resolutions, emails/memos). Map every relevant memo section (Sections 1–26) in \`multiSectionRelevance\`.
+Exhaustive extraction rules:
+- Customer Outstanding Reports contain "Princ Out", "Charge", "Profit Out", "Compensation", "Unapplied Pro", "NET Out", and Grand Total rows.
+- Performance / Repayment Reports contain "Product Name", "Recovery Amt.", "Product Total", "Customer Total", overdue/installment amounts, and report "as on" date.
+- Latest Valuation Reports contain Market Value (MV) and Forced Sale Value (FSV) assessments by Branch, Enlisted Surveyor, and AV Cell, plus valuation dates and property descriptions.
+- Mortgage Deeds & Property Schedules contain deed numbers, owner names, mouza, khatian (CS/SA/RS/BS), dag numbers, land area, schedule labels, and boundaries.
+- Branch Proposals contain proposed rescheduling terms, tenure, installment/EMI, gestation, profit/rent rate, down payment, limits (Original / RSD), justification, classification history, legal/CIB/audit claims, recovery outlook, and branch recommendation — extract ALL claims thoroughly for cross-verification!
+- Account Statement (Down Payment) shows transactions, account number, balance as on date, and explicit deposit/earmark evidence (distinguish closing balance from confirmed deposit!).
+- Financial Statements & Projections: capture audit status, audit firm, dates, sales, gross/net profit, assets, liabilities, equity, operating/investing/financing cash flows, DSCR/repayment capacity, and proposed EMI.
+- Other Supporting Documents includes ANY extra relevant records (legal notices, court orders, audit replies, regulatory letters, trade licenses, TIN/BIN/RJSC certificates, IRC/ERC, fire/environment certificates, credit rating reports, insurance policies, personal guarantees, director profiles, board resolutions, sister concern exposures, memos).
+- Populate \`keyFinancialFindings\` richly (all significant figures, dates, ratios, limits, valuations, circular references, and statuses) and map EVERY relevant memo section (Sections 1–26 or sample headings) in \`multiSectionRelevance\`.
 - Never fabricate or guess numbers that are not clearly present. Preserve exact raw BDT numbers and note units (BDT vs Million BDT vs Lakh).
 
 Return valid JSON matching the requested schema.`;
@@ -592,7 +728,7 @@ Return valid JSON matching the requested schema.`;
             input: inputBlocks as never,
             system_instruction:
               'You are a fast, accurate banking document scrutiny analyst. Map verified documentary facts to the master sample output template. Never invent values. Flag unreadable pages, missing totals, or ambiguous categories.',
-            generation_config: { thinking_level: 'low' },
+            generation_config: { thinking_level: 'minimal' },
             store: false,
             response_format: {
               type: 'text',
@@ -641,20 +777,27 @@ Return valid JSON matching the requested schema.`;
           })
         );
 
-        const parsed = parseJsonLoose(interaction.output_text) || {
+        const parsed = parseJsonLoose(extractInteractionText(interaction)) || {
           detectedCategory: file.userCategory || 'Unclassified / Needs Confirmation',
           confidence: 0,
           needsCategoryConfirmation: true,
-          summary: (interaction.output_text || '').slice(0, 400) || 'Document analyzed with limited structured fields.',
+          summary: (extractInteractionText(interaction) || '').slice(0, 400) || 'Document analyzed with limited structured fields.',
           keyFinancialFindings: [],
           missingOrUnreadable: ['Could not parse structured extraction JSON cleanly — requires confirmation.'],
         };
 
-        return {
+        const resultRecord = {
           fileId: file.id,
           fileName: file.name,
           ...parsed,
         };
+        if (analysisCacheKey && (parsed as Record<string, unknown>).confidence !== 0) {
+          docAnalysisCache.set(analysisCacheKey, {
+            result: resultRecord,
+            updatedAt: Date.now(),
+          });
+        }
+        return resultRecord;
       } catch (fileErr) {
         const formatted = formatApiError(fileErr);
         // Never abort the whole batch for a single file error unless API key is invalid
@@ -730,7 +873,7 @@ app.post('/api/memo/synthesize', async (req, res) => {
 
     const analysesDigest =
       Array.isArray(docAnalyses) && docAnalyses.length > 0
-        ? JSON.stringify(docAnalyses, null, 2).slice(0, 40000)
+        ? JSON.stringify(docAnalyses, null, 2).slice(0, 120000)
         : 'No pre-analyzed document summaries available.';
 
     const existingHeaderContext = currentMemo
@@ -743,26 +886,27 @@ app.post('/api/memo/synthesize', async (req, res) => {
           },
           null,
           2
-        ).slice(0, 6000)
+        ).slice(0, 10000)
       : '';
 
-    const sharedCoreRules = `MANDATORY RULES (APPLY TO ALL OUTPUTS):
-1. MASTER SAMPLE REFERENCE: Follow the uploaded sample output template's exact structure, sections, headings, sequence, tables, rows, columns, and formatting.
-2. BRANCH PROPOSAL CROSS-VERIFICATION: Carefully scrutinize the Branch Proposal (if present) and cross-check EVERY figure, limit, date, tenure, gestation, down payment, classification, CIB status, legal action, security valuation, and recommendation against ALL other uploaded documents. Reconcile using Source Priority: Official source report > Latest relevant report > Branch Proposal > Previous sanction advices > Other supporting documents. Record EVERY conflict in \`discrepancies\`.
-3. MANDATORY COMPLETE OUTPUT: ALWAYS generate the complete JSON for your assigned sections even if uploaded documents are incomplete, partial, or empty! Never refuse or omit required keys.
-4. MISSING INFORMATION POLICY: NEVER fabricate financial figures, dates, case numbers, ratings, or facts! For numeric/monetary fields where verified data is absent, use "". For non-numeric text/status/narrative/date fields where verified data is absent, explicitly write "Not Available" or "Requires Confirmation" (e.g. "Requires Confirmation — CIB report not provided").
-5. UNIT RULE: Return exact raw monetary values from the documents and set \`inputMonetaryUnit\` accurately to "BDT", "Lakh", or "Million". Never guess units.
-6. MANDATORY BLANK CELLS: \`gestationRent\`, \`unchargedProfitIBB\`, and \`repaymentTillDateRsd\` stay "" (blank).
-7. OTHER SUPPORTING DOCUMENTS: Intelligently extract and correlate relevant facts from ALL uploaded files (including legal notices, audit replies, trade licenses, TIN/BIN/RJSC, credit ratings, guarantees, board resolutions, etc.) into their matching sections.
+    const sharedCoreRules = `MANDATORY INVESTMENT COMMITTEE (IC) MEMO PREPARATION RULES:
+1. ROLE & STANDARD: Act as an expert banking investment analyst and professional Investment Committee (IC) Memo preparer specializing in Islamic banking investment rescheduling (HPSM, Bai-Muajjal, MPI-TR, Baim-CMSME, BRPD & DOS circulars). Use formal, institutional, evidence-based banking language and sound financial analysis throughout.
+2. EXACT MASTER SAMPLE FORMAT: Follow the uploaded default IC Memo sample's exact structure, sections, headings, sequence, tables, nested tables, rows, columns, and formatting presentation verbatim. Do NOT redesign or simplify.
+3. SEARCH ALL UPLOADED SOURCES BEFORE MARKING UNAVAILABLE: Do NOT leave any applicable field blank merely because information is scattered across multiple documents. Exhaustively search the Branch Proposal, Client Application, Outstanding Report, Performance/Repayment Report, CIB Report, Financial Statements, Projected Financials, Mortgage Deeds, Valuation Reports, Account Statement, Previous Sanction Advices, Branch Visit Report, and ALL Other Supporting Documents before determining any item is unavailable.
+4. BRANCH PROPOSAL CROSS-VERIFICATION & RECONCILIATION: Cross-check EVERY claim, limit, date, tenure, gestation, down payment, installment, classification status, CIB figure, legal action, audit objection, security valuation, coverage ratio, and recommendation across ALL uploaded sources. Reconcile using Source Priority: Official system/regulatory report > Latest audited/surveyor report > Branch Proposal > Previous sanction advices > Other supporting documents. Record EVERY conflict in \`discrepancies\`.
+5. MANDATORY CONSISTENCY ACROSS SECTIONS: Ensure exact numerical and factual alignment across all sections for investment amounts, outstanding liabilities, classification status, repayment history, proposed rescheduling terms, installment amounts (EMI), collateral values (MV/FSV), security coverage %, down payment required/paid, and recovery outlook.
+6. MANDATORY COMPLETE OUTPUT & ZERO FABRICATION: ALWAYS populate every applicable key, paragraph, table, nested table, and schedule. NEVER fabricate financial figures, dates, case numbers, credit ratings, or committee decisions. For genuinely missing numeric/monetary fields use "". For genuinely missing non-numeric text/status/narrative/date fields explicitly state "Not Available" or "Requires Confirmation" with the specific source document needed.
+7. UNIT RULE: Return exact raw monetary values from the documents and set \`inputMonetaryUnit\` accurately to "BDT", "Lakh", or "Million". Never guess units.
+8. MANDATORY BLANK CELLS: \`gestationRent\`, \`unchargedProfitIBB\`, and \`repaymentTillDateRsd\` stay "" (blank).
 ${lockedSections.length > 0 ? `Do not overwrite user-locked sections: ${lockedSections.join(', ')}` : ''}
 
-Pre-extracted document analyses:
+Pre-extracted document analyses (ALL uploaded files):
 ${analysesDigest}
 ${existingHeaderContext ? `\nExisting draft context:\n${existingHeaderContext}` : ''}
 ${files.length === 0 ? '\nNOTE: No source file binaries/text were attached in this request. Still generate the COMPLETE structured JSON schema using existing context and marking all unverified critical fields explicitly as "Not Available" or "Requires Confirmation" with zero fabricated figures.' : ''}`;
 
     const systemInstruction =
-      'You are an expert senior banking credit analyst at Sammilito Islami Bank PLC. Return ONLY valid JSON matching the exact requested schema. Strictly preserve the master sample output template, cross-verify Branch Proposal claims against all supporting documents, never fabricate figures or dates, and mark unverifiable non-numeric fields as "Not Available" or "Requires Confirmation".';
+      'You are an expert senior banking investment analyst and professional Investment Committee (IC) Memo preparer at Sammilito Islami Bank PLC specializing in Islamic banking investment rescheduling. Return ONLY valid JSON matching the exact requested schema. Exhaustively cross-check every uploaded document, ensure complete cross-section consistency, preserve the uploaded master sample format exactly, apply formal institutional banking terminology, never fabricate figures or dates, and clearly identify genuinely missing information.';
 
     const batchAPrompt = `${sharedCoreRules}
 
@@ -978,7 +1122,11 @@ Return ONLY valid JSON:
   ]
 }`;
 
-    const runBatch = async (prompt: string) => {
+    const runBatch = async (
+      prompt: string,
+      model: 'gemini-helium' | 'gemini-3.5-flash-lite' = 'gemini-helium',
+      thinkingLevel: 'minimal' | 'low' | 'medium' = 'low'
+    ) => {
       const inputBlocks =
         synthesisFiles.length > 0
           ? buildInputBlocks(synthesisFiles, prompt, masterTemplateText)
@@ -986,10 +1134,10 @@ Return ONLY valid JSON:
 
       const interaction = await withRetry(() =>
         ai.interactions.create({
-          model: 'gemini-3.5-flash-lite',
+          model,
           input: inputBlocks as never,
           system_instruction: systemInstruction,
-          generation_config: { thinking_level: 'low' },
+          generation_config: { thinking_level: thinkingLevel },
           store: false,
           response_format: {
             type: 'text',
@@ -998,22 +1146,71 @@ Return ONLY valid JSON:
         })
       );
 
-      const parsed = parseJsonLoose(interaction.output_text);
+      const parsed = parseJsonLoose(extractInteractionText(interaction));
       if (!parsed) {
         throw new Error('Incomplete JSON returned by AI batch.');
       }
       return parsed;
     };
 
-    // Execute all 3 focused synthesis batches simultaneously in parallel for maximum speed
-    const [resA, resB, resC] = await Promise.allSettled([
-      runBatch(batchAPrompt),
-      runBatch(batchBPrompt),
-      runBatch(batchCPrompt),
+    // Optional Batch D: Exact slot-by-slot content population for an uploaded custom sample .docx (up to 900 slots)
+    const rawSlots = Array.isArray(sampleTemplateProfile?.templateSlots)
+      ? sampleTemplateProfile.templateSlots.filter(
+          (s): s is SampleTemplateSlotInput => Boolean(s && typeof s.slotId === 'string')
+        )
+      : [];
+    const slotChunks: SampleTemplateSlotInput[][] = [];
+    if (rawSlots.length > 0) {
+      const CHUNK_SIZE = 180;
+      for (let i = 0; i < Math.min(rawSlots.length, 900); i += CHUNK_SIZE) {
+        slotChunks.push(rawSlots.slice(i, i + CHUNK_SIZE));
+      }
+    }
+
+    const buildSlotBatchPrompt = (slots: SampleTemplateSlotInput[]) => `${sharedCoreRules}
+
+TASK (EXACT MASTER SAMPLE SLOT MAPPING — BATCH D):
+You are populating the EXACT original paragraphs, tables, and nested tables of the uploaded master sample IC Memo template ("${sampleTemplateProfile?.fileName || 'Sample Template'}").
+For every slot below, produce the exact replacement text to insert directly into that XML paragraph/cell while preserving the original formatting, font, alignment, border, shading, and table geometry.
+Rules:
+- Populate EVERY applicable slot using verified information extracted across ALL uploaded documents.
+- Replace dotted blanks ("……"), underscores ("____"), bracketed instructions, and illustrative sample names/dates/amounts with actual verified client data.
+- Keep monetary figures consistently expressed in Million BDT (4 decimal places) unless the slot explicitly asks for another unit (e.g. %, Years, Months, raw BDT).
+- Keep institutional/static wording accurate and concise so it fits naturally inside the original table cell width without disrupting layout.
+- If a slot genuinely has NO supporting data anywhere in the uploaded documents: return "" for purely blank numeric cells, or "Not Available" / "Requires Confirmation" for text/date/status fields (never fabricate!).
+- If a slot contains immutable standard bank terms or legal boilerplate that should remain verbatim, simply omit that slotId from the returned object so the original sample XML stays untouched.
+
+Template slots to populate:
+${JSON.stringify(
+  slots.map((s) => ({
+    slotId: s.slotId,
+    context: s.context,
+    originalText: s.originalText,
+    isPlaceholder: s.isPlaceholder,
+  })),
+  null,
+  2
+)}
+
+Return ONLY valid JSON:
+{
+  "templateReplacements": {
+    "<slotId>": "<exact professional IC Memo content>"
+  }
+}`;
+
+    // Execute Batches A, B, C (gemini-helium low) + Batch D slot chunks (gemini-3.5-flash-lite minimal) in parallel
+    const [resA, resB, resC, ...resDList] = await Promise.allSettled([
+      runBatch(batchAPrompt, 'gemini-helium', 'low'),
+      runBatch(batchBPrompt, 'gemini-helium', 'low'),
+      runBatch(batchCPrompt, 'gemini-helium', 'low'),
+      ...slotChunks.map((chunk) =>
+        runBatch(buildSlotBatchPrompt(chunk), 'gemini-3.5-flash-lite', 'minimal')
+      ),
     ]);
 
     // Check for invalid API key error immediately
-    for (const r of [resA, resB, resC]) {
+    for (const r of [resA, resB, resC, ...resDList]) {
       if (r.status === 'rejected') {
         const formatted = formatApiError(r.reason);
         if (formatted.status === 403) {
@@ -1026,6 +1223,23 @@ Return ONLY valid JSON:
     const dataA = resA.status === 'fulfilled' ? resA.value : (warnings.push('Core quantitative batch required fallback — unverified figures marked for confirmation.'), {});
     const dataB = resB.status === 'fulfilled' ? resB.value : (warnings.push('Financials & client profile batch required fallback — unverified items marked for confirmation.'), {});
     const dataC = resC.status === 'fulfilled' ? resC.value : (warnings.push('Narratives & verification batch required fallback — narratives marked for confirmation.'), {});
+
+    const templateReplacements: Record<string, string> = {};
+    resDList.forEach((r, idx) => {
+      if (r.status === 'fulfilled') {
+        const mapObj = (r.value as Record<string, unknown>).templateReplacements;
+        if (mapObj && typeof mapObj === 'object') {
+          for (const [k, v] of Object.entries(mapObj as Record<string, unknown>)) {
+            if (typeof k === 'string' && v !== null && v !== undefined) {
+              const str = String(v).trim();
+              if (str.length > 0) templateReplacements[k] = str;
+            }
+          }
+        }
+      } else {
+        warnings.push(`Sample template slot mapping chunk ${idx + 1} encountered an issue; deterministic template matching will fill remaining fields.`);
+      }
+    });
 
     const pickUnit = (val: unknown): 'BDT' | 'Million' | 'Lakh' =>
       val === 'BDT' || val === 'Lakh' || val === 'Million' ? val : 'BDT';
@@ -1053,12 +1267,15 @@ Return ONLY valid JSON:
       ...dataC,
       inputMonetaryUnit: unitA,
       missingItems: existingMissing,
+      ...(sampleTemplateProfile?.id ? { templateProfileId: sampleTemplateProfile.id } : {}),
+      ...(Object.keys(templateReplacements).length > 0 ? { templateReplacements } : {}),
     };
 
     res.json({
       memo: mergedRaw,
       batchUnits: { unitA, unitB },
       sampleScrutinySummary,
+      slotReplacementCount: Object.keys(templateReplacements).length,
       warnings,
       timingMs: Date.now() - startedAt,
     });
@@ -1118,16 +1335,16 @@ ${instruction ? `Additional analyst instruction: ${instruction}` : ''}`;
 
     const interaction = await withRetry(() =>
       ai.interactions.create({
-        model: 'gemini-3.5-flash-lite',
+        model: 'gemini-helium',
         input: inputBlocks as never,
         system_instruction:
-          'You are a senior Bangladeshi Islamic banking credit analyst. Write concise, formal, evidence-based memo prose without inventing facts, dates, or figures. State "Not Available" or "Requires Confirmation" when evidence is missing.',
+          'You are an expert senior Bangladeshi Islamic banking investment analyst and Investment Committee (IC) Memo preparer. Write formal, institutional, evidence-based memo prose without inventing facts, dates, or figures. Ensure consistency with the structured memo figures and explicitly state "Not Available" or "Requires Confirmation" when supporting evidence is genuinely missing.',
         generation_config: { thinking_level: 'low' },
         store: false,
       })
     );
 
-    const content = interaction.output_text?.trim() || 'Requires Confirmation — Unable to generate verified text from available inputs.';
+    const content = extractInteractionText(interaction).trim() || 'Requires Confirmation — Unable to generate verified text from available inputs.';
     res.json({ sectionKey, content });
   } catch (err) {
     const formatted = formatApiError(err);

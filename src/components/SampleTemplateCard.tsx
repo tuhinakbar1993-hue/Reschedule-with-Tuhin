@@ -1,9 +1,10 @@
 import React, { useRef, useState } from 'react';
-import { FileUp, FileCheck2, RotateCcw, RefreshCw, AlertTriangle } from 'lucide-react';
+import { FileUp, FileCheck2, RotateCcw, RefreshCw, AlertTriangle, ScanSearch } from 'lucide-react';
 import {
   analyzeSampleDocx,
   formatMarginSummary,
   SampleDocxProfile,
+  stripSampleTemplateMedia,
 } from '../lib/sampleTemplate';
 
 interface SampleTemplateCardProps {
@@ -19,7 +20,33 @@ export const SampleTemplateCard: React.FC<SampleTemplateCardProps> = ({
 }) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const [analyzing, setAnalyzing] = useState(false);
+  const [auditing, setAuditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const runAiFormatAudit = async (profile: SampleDocxProfile) => {
+    setAuditing(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/sample/scrutinize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sampleTemplateProfile: stripSampleTemplateMedia(profile, false),
+        }),
+      });
+      const data = (await res.json()) as { aiScrutinySummary?: string; error?: string };
+      if (!res.ok) {
+        throw new Error(data.error || 'AI format audit failed.');
+      }
+      if (data.aiScrutinySummary) {
+        onSetTemplate({ ...profile, aiScrutinySummary: data.aiScrutinySummary });
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not run AI format audit.');
+    } finally {
+      setAuditing(false);
+    }
+  };
 
   const handleFile = async (file: File | undefined) => {
     if (!file) return;
@@ -48,14 +75,18 @@ export const SampleTemplateCard: React.FC<SampleTemplateCardProps> = ({
               Upload Sample Output Format (.docx)
             </h2>
             <span className={`text-xs font-semibold ${sampleTemplate ? 'th-ink-secondary' : 'th-ink-muted'}`}>
-              {sampleTemplate ? 'Custom Template Active' : 'Default 8-Page Template Active'}
+              {sampleTemplate
+                ? sampleTemplate.hasOriginalBinary
+                  ? 'Exact Sample Replication Active'
+                  : 'Custom Template Active'
+                : 'Default 8-Page Template Active'}
             </span>
           </div>
           <p className="text-xs md:text-sm th-ink-muted leading-relaxed max-w-[70ch]">
-            Upload your own sample Microsoft Word (.docx) memo to inspect its page setup, margins,
-            fonts, table borders, cell spacing, headers, footers, and embedded logos. If none is
-            uploaded, Reschedule with Tuhin retains the official eight-page Sammilito Islami Bank
-            PLC default template.
+            Upload your default Investment Committee (IC) Memo (.docx) to treat it as the master
+            formatting standard. Every page, margin, header, footer, font, alignment, line spacing,
+            table, nested table, merged cell, border, shading, and page break is preserved verbatim
+            while verified client data fills the template.
           </p>
         </div>
 
@@ -63,13 +94,13 @@ export const SampleTemplateCard: React.FC<SampleTemplateCardProps> = ({
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
-            disabled={analyzing}
+            disabled={analyzing || auditing}
             className="crystal-btn crystal-btn-purple px-4 py-2 text-xs whitespace-nowrap"
           >
             {analyzing ? (
               <>
                 <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                <span>Analyzing...</span>
+                <span>Inspecting...</span>
               </>
             ) : (
               <>
@@ -78,6 +109,27 @@ export const SampleTemplateCard: React.FC<SampleTemplateCardProps> = ({
               </>
             )}
           </button>
+
+          {sampleTemplate && (
+            <button
+              type="button"
+              onClick={() => void runAiFormatAudit(sampleTemplate)}
+              disabled={auditing || analyzing}
+              className="crystal-btn crystal-btn-royal px-3 py-2 text-xs whitespace-nowrap"
+            >
+              {auditing ? (
+                <>
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  <span>Auditing...</span>
+                </>
+              ) : (
+                <>
+                  <ScanSearch className="w-3.5 h-3.5" />
+                  <span>{sampleTemplate.aiScrutinySummary ? 'Re-Audit Format' : 'AI Format Audit'}</span>
+                </>
+              )}
+            </button>
+          )}
 
           {sampleTemplate && (
             <button
@@ -122,6 +174,7 @@ export const SampleTemplateCard: React.FC<SampleTemplateCardProps> = ({
             </div>
             <span className="font-mono text-[11px] th-ink-muted font-semibold tabular-nums">
               {(sampleTemplate.fileSizeBytes / 1024).toFixed(1)} KB
+              {sampleTemplate.hasOriginalBinary ? ' · Exact XML Clone Ready' : ''}
             </span>
           </div>
 
@@ -139,21 +192,24 @@ export const SampleTemplateCard: React.FC<SampleTemplateCardProps> = ({
               </span>
             </div>
             <div>
-              <span className="th-ink-muted block text-[11px] font-medium">Table Borders</span>
+              <span className="th-ink-muted block text-[11px] font-medium">Tables &amp; Nested</span>
               <span className="font-semibold th-ink capitalize">
-                {sampleTemplate.tableBorderStyle} · {sampleTemplate.tableCount} tables
+                {sampleTemplate.tableCount} tbl
+                {sampleTemplate.nestedTableCount ? ` (${sampleTemplate.nestedTableCount} nested)` : ''}
+                {sampleTemplate.mergedCellCount ? ` · ${sampleTemplate.mergedCellCount} merges` : ''}
               </span>
             </div>
             <div>
-              <span className="th-ink-muted block text-[11px] font-medium">Media / Page Nos</span>
+              <span className="th-ink-muted block text-[11px] font-medium">Slots / Breaks / Media</span>
               <span className="font-semibold th-ink-secondary">
-                {sampleTemplate.mediaCount} asset(s) · {sampleTemplate.hasPageNumbers ? 'Yes' : 'Added'}
+                {sampleTemplate.totalSlotCount ?? sampleTemplate.templateSlots?.length ?? 0} slots ·{' '}
+                {sampleTemplate.pageBreakCount ?? 0} breaks · {sampleTemplate.mediaCount} img
               </span>
             </div>
             <div className="col-span-2 md:col-span-4">
-              <span className="th-ink-muted block text-[11px] font-medium">Detected Margins</span>
+              <span className="th-ink-muted block text-[11px] font-medium">Detected Margins &amp; Spacing</span>
               <span className="font-mono text-[11px] th-ink">
-                {formatMarginSummary(sampleTemplate.margins)}
+                {formatMarginSummary(sampleTemplate.margins)} · Line {sampleTemplate.lineSpacingTwips} twips ({sampleTemplate.lineSpacingRule || 'auto'}) · Borders: {sampleTemplate.tableBorderStyle} (#{sampleTemplate.tableBorderColor})
               </span>
             </div>
           </div>
@@ -164,8 +220,16 @@ export const SampleTemplateCard: React.FC<SampleTemplateCardProps> = ({
               {sampleTemplate.headerLines.join(' · ')}
             </div>
           )}
+
+          {sampleTemplate.aiScrutinySummary && (
+            <div className="pt-2 border-t th-border text-[11px] th-ink-muted whitespace-pre-wrap leading-relaxed">
+              <span className="font-semibold th-ink block mb-1">AI Master Format Audit:</span>
+              {sampleTemplate.aiScrutinySummary}
+            </div>
+          )}
         </div>
       )}
     </div>
   );
 };
+

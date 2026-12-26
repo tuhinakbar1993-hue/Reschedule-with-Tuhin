@@ -36,6 +36,7 @@ import {
 import {
   clearAllSession,
   clearDeveloperPhoto,
+  clearSampleDocxBinary,
   loadDeveloperPhoto,
   loadDocsMetaSession,
   loadMemoSession,
@@ -103,12 +104,37 @@ export default function App() {
 
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isSynthesizing, setIsSynthesizing] = useState(false);
+  const [processingProgress, setProcessingProgress] = useState<{
+    stage: string;
+    completed: number;
+    total: number;
+    active: number;
+    percent: number;
+    elapsedSec: number;
+  } | null>(null);
+  const processStartRef = useRef<number | null>(null);
   const [regeneratingKey, setRegeneratingKey] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<{
     type: 'success' | 'error' | 'info';
     message: string;
   } | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isAnalyzing && !isSynthesizing) {
+      processStartRef.current = null;
+      return;
+    }
+    if (!processStartRef.current) {
+      processStartRef.current = Date.now();
+    }
+    const timer = window.setInterval(() => {
+      if (!processStartRef.current) return;
+      const elapsed = (Date.now() - processStartRef.current) / 1000;
+      setProcessingProgress((prev) => (prev ? { ...prev, elapsedSec: elapsed } : prev));
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [isAnalyzing, isSynthesizing]);
 
   useEffect(() => {
     saveMemoSession(memo);
@@ -134,10 +160,13 @@ export default function App() {
 
   const handleSetSampleTemplate = (profile: SampleDocxProfile | null) => {
     setSampleTemplate(profile);
+    if (!profile) {
+      void clearSampleDocxBinary();
+    }
     setStatusNotice({
       type: profile ? 'success' : 'info',
       message: profile
-        ? `Sample output format loaded: "${profile.fileName}". Exported .docx files will adapt to this layout.`
+        ? `Master sample format loaded: "${profile.fileName}"${profile.hasOriginalBinary ? ` (${profile.totalSlotCount ?? profile.templateSlots?.length ?? 0} editable slots mapped for exact OOXML replication)` : ''}.`
         : 'Reverted to the default eight-page Sammilito Islami Bank PLC template.',
     });
   };
@@ -163,13 +192,19 @@ export default function App() {
       return doc;
     });
     setDocuments((prev) => [...prev, ...newlyParsed]);
+    // Background pre-warm server cache so large PDFs start AI scrutiny immediately
+    newlyParsed
+      .filter((d) => !d.isDuplicateOf && (d.base64Data || (d.extractedText && d.extractedText.length > 150 * 1024)))
+      .forEach((doc) => {
+        void ensureDocUploadedToCache(doc).catch(() => {});
+      });
     const dupCount = newlyParsed.filter((d) => d.isDuplicateOf).length;
     setStatusNotice({
       type: dupCount > 0 ? 'info' : 'success',
       message:
         dupCount > 0
-          ? `Added ${newlyParsed.length} file(s). ${dupCount} duplicate file(s) flagged for review.`
-          : `Added ${newlyParsed.length} file(s) ready for bulk AI scrutiny.`,
+          ? `Added ${newlyParsed.length} file(s). ${dupCount} duplicate file(s) flagged and will reuse analysis.`
+          : `Added ${newlyParsed.length} file(s) ready for bulk parallel AI scrutiny.`,
     });
   };
 
@@ -209,7 +244,10 @@ export default function App() {
     payload: string
   ) => {
     const totalChunks = Math.max(1, Math.ceil(payload.length / UPLOAD_CHUNK_CHARS));
-    for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
+    const CHUNK_CONCURRENCY = 4;
+    let nextChunkIdx = 0;
+
+    const uploadChunk = async (chunkIndex: number) => {
       const start = chunkIndex * UPLOAD_CHUNK_CHARS;
       const chunk = payload.slice(start, start + UPLOAD_CHUNK_CHARS);
       const res = await fetch('/api/documents/upload-chunk', {
@@ -232,7 +270,18 @@ export default function App() {
           typeof data?.error === 'string' ? data.error : `Failed to upload "${doc.name}".`
         );
       }
-    }
+    };
+
+    const workers = Math.max(1, Math.min(CHUNK_CONCURRENCY, totalChunks));
+    await Promise.all(
+      Array.from({ length: workers }, async () => {
+        while (true) {
+          const idx = nextChunkIdx++;
+          if (idx >= totalChunks) break;
+          await uploadChunk(idx);
+        }
+      })
+    );
   };
 
   const ensureDocUploadedToCache = async (doc: UploadedDocument) => {
@@ -241,12 +290,14 @@ export default function App() {
     const hasLargeText = Boolean(doc.extractedText && doc.extractedText.length > 150 * 1024);
     if (!hasBinary && !hasLargeText) return;
 
+    const tasks: Array<Promise<void>> = [];
     if (doc.base64Data) {
-      await uploadFieldInChunks(doc, 'base64Data', doc.base64Data);
+      tasks.push(uploadFieldInChunks(doc, 'base64Data', doc.base64Data));
     }
     if (doc.extractedText && doc.extractedText.length > 150 * 1024) {
-      await uploadFieldInChunks(doc, 'extractedText', doc.extractedText);
+      tasks.push(uploadFieldInChunks(doc, 'extractedText', doc.extractedText));
     }
+    await Promise.all(tasks);
     uploadedCacheIdsRef.current.add(doc.id);
   };
 
@@ -257,6 +308,7 @@ export default function App() {
       Boolean(d.extractedText && d.extractedText.length > 150 * 1024);
     return {
       id: d.id,
+      fileHash: d.hash,
       name: d.name,
       mimeType: d.mimeType,
       useServerCache: useCache,
@@ -339,13 +391,95 @@ export default function App() {
       prev.map((d) => (ids.has(d.id) ? { ...d, status: 'analyzing', errorMessage: undefined } : d))
     );
 
+    const total = targetDocs.length;
+    let completed = 0;
+    let active = 0;
+    const startedAt = Date.now();
+    processStartRef.current = startedAt;
+    const updateProgress = (stage: string) => {
+      const pct = Math.min(62, Math.max(6, Math.round((completed / total) * 60)));
+      setProcessingProgress({
+        stage,
+        completed,
+        total,
+        active,
+        percent: pct,
+        elapsedSec: (Date.now() - startedAt) / 1000,
+      });
+    };
+
+    // Deduplicate identical hashes: analyze only the first unique document per hash
+    const uniqueQueue: UploadedDocument[] = [];
+    const duplicatesByHash = new Map<string, UploadedDocument[]>();
+    const existingAnalyzedByHash = new Map<string, UploadedDocument>();
+    documents.forEach((d) => {
+      if (d.status === 'analyzed' && !ids.has(d.id) && d.hash && d.summary) {
+        existingAnalyzedByHash.set(d.hash, d);
+      }
+    });
+
     const allResults: Array<Record<string, unknown>> = [];
-    const CONCURRENCY = 3;
+
+    for (const doc of targetDocs) {
+      const prior = existingAnalyzedByHash.get(doc.hash);
+      if (prior && doc.isDuplicateOf) {
+        const clonedMatch: Record<string, unknown> = {
+          fileId: doc.id,
+          fileName: doc.name,
+          detectedCategory: prior.detectedCategory,
+          confidence: prior.confidence,
+          needsCategoryConfirmation: prior.needsCategoryConfirmation,
+          documentDate: prior.documentDate,
+          pageCountDetected: prior.pageCountDetected,
+          relevantPages: prior.relevantPages,
+          customerName: prior.customerName,
+          accountNumbers: prior.accountNumbers,
+          branchName: prior.branchName,
+          currencyUnitDetected: prior.currencyUnitDetected,
+          keyFinancialFindings: prior.keyFinancialFindings,
+          missingOrUnreadable: prior.missingOrUnreadable,
+          summary: prior.summary,
+          multiSectionRelevance: prior.multiSectionRelevance,
+        };
+        allResults.push(clonedMatch);
+        setDocuments((prev) => prev.map((d) => (d.id === doc.id ? applyAnalysisMatch(d, clonedMatch) : d)));
+        completed += 1;
+        continue;
+      }
+
+      if (doc.hash && duplicatesByHash.has(doc.hash)) {
+        duplicatesByHash.get(doc.hash)!.push(doc);
+      } else {
+        if (doc.hash) duplicatesByHash.set(doc.hash, []);
+        uniqueQueue.push(doc);
+      }
+    }
+
+    const CONCURRENCY = 6;
     let nextIdx = 0;
     let capturedScrutiny = sampleTemplate?.aiScrutinySummary || '';
     let firstFatalError: Error | null = null;
+    updateProgress(`Scrutinizing ${uniqueQueue.length} document(s) in parallel...`);
+
+    const applyMatchToDuplicates = (sourceDoc: UploadedDocument, match: Record<string, unknown>) => {
+      const dups = sourceDoc.hash ? duplicatesByHash.get(sourceDoc.hash) || [] : [];
+      dups.forEach((dup) => {
+        const clonedMatch = { ...match, fileId: dup.id, fileName: dup.name };
+        allResults.push(clonedMatch);
+        setDocuments((prev) => prev.map((d) => (d.id === dup.id ? applyAnalysisMatch(d, clonedMatch) : d)));
+        completed += 1;
+      });
+    };
+
+    const lightSampleProfile = stripSampleTemplateMedia(
+      sampleTemplate && capturedScrutiny
+        ? { ...sampleTemplate, aiScrutinySummary: capturedScrutiny }
+        : sampleTemplate
+    );
 
     const analyzeOne = async (doc: UploadedDocument) => {
+      active += 1;
+      updateProgress(`Scrutinizing uploaded documents (${completed}/${total} done)...`);
       try {
         await ensureDocUploadedToCache(doc);
         const res = await fetch('/api/documents/analyze', {
@@ -353,12 +487,7 @@ export default function App() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             files: [buildLightPayloadFile(doc)],
-            sampleTemplateProfile: stripSampleTemplateMedia(
-              sampleTemplate && capturedScrutiny
-                ? { ...sampleTemplate, aiScrutinySummary: capturedScrutiny }
-                : sampleTemplate
-            ),
-            sampleBlueprint: buildSampleBlueprintText(sampleTemplate),
+            sampleTemplateProfile: lightSampleProfile,
           }),
         });
 
@@ -372,6 +501,7 @@ export default function App() {
           setDocuments((prev) =>
             prev.map((d) => (d.id === doc.id ? { ...d, status: 'error', errorMessage: msg } : d))
           );
+          completed += 1;
           return;
         }
 
@@ -387,26 +517,34 @@ export default function App() {
         if (match) {
           allResults.push(match);
           setDocuments((prev) => prev.map((d) => (d.id === doc.id ? applyAnalysisMatch(d, match) : d)));
+          completed += 1;
+          applyMatchToDuplicates(doc, match);
+        } else {
+          completed += 1;
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : `Failed to analyze "${doc.name}".`;
         setDocuments((prev) =>
           prev.map((d) => (d.id === doc.id ? { ...d, status: 'error', errorMessage: msg } : d))
         );
+        completed += 1;
         if (!firstFatalError && targetDocs.length === 1) {
           firstFatalError = new Error(msg);
         }
+      } finally {
+        active = Math.max(0, active - 1);
+        updateProgress(`Scrutinizing uploaded documents (${completed}/${total} done)...`);
       }
     };
 
-    const workerCount = Math.max(1, Math.min(CONCURRENCY, targetDocs.length));
+    const workerCount = Math.max(1, Math.min(CONCURRENCY, uniqueQueue.length));
     await Promise.all(
       Array.from({ length: workerCount }, async () => {
         while (true) {
           if (firstFatalError) break;
           const idx = nextIdx++;
-          if (idx >= targetDocs.length) break;
-          await analyzeOne(targetDocs[idx]);
+          if (idx >= uniqueQueue.length) break;
+          await analyzeOne(uniqueQueue[idx]);
         }
       })
     );
@@ -425,6 +563,17 @@ export default function App() {
 
     setAnalysisError(null);
     setIsSynthesizing(true);
+    const totalDocsCount = documents.length || usableDocs.length;
+    setProcessingProgress((prev) => ({
+      stage: sampleTemplate?.hasOriginalBinary
+        ? 'Synthesizing Batches A/B/C & mapping master sample slots in parallel...'
+        : 'Synthesizing Batches A/B/C in parallel & cross-checking figures...',
+      completed: prev?.completed ?? totalDocsCount,
+      total: prev?.total ?? totalDocsCount,
+      active: sampleTemplate?.hasOriginalBinary ? 5 : 3,
+      percent: 78,
+      elapsedSec: prev?.elapsedSec ?? 0,
+    }));
     try {
       const existingAnalyses = documents.map((d) => ({
         fileId: d.id,
@@ -458,7 +607,7 @@ export default function App() {
           docAnalyses,
           lockedSections: memo.lockedSections,
           sampleTemplateSummary: sampleTemplate?.summaryText,
-          sampleTemplateProfile: stripSampleTemplateMedia(sampleTemplate),
+          sampleTemplateProfile: stripSampleTemplateMedia(sampleTemplate, true),
           sampleBlueprint: buildSampleBlueprintText(sampleTemplate),
           currentMemo: memo,
         }),
@@ -487,15 +636,16 @@ export default function App() {
       const elapsedSec =
         typeof data.timingMs === 'number' ? ` in ${(data.timingMs / 1000).toFixed(1)}s` : '';
       const hasWarnings = Array.isArray(data.warnings) && data.warnings.length > 0;
+      const slotCount = typeof data.slotReplacementCount === 'number' ? data.slotReplacementCount : 0;
       setMemo(merged);
       setStatusNotice({
         type: hasWarnings ? 'info' : 'success',
         message:
           usableDocs.length === 0
-            ? `Complete memo generated${elapsedSec} with unverified fields clearly marked "Not Available" / "Requires Confirmation".`
+            ? `Complete IC Memo generated${elapsedSec} with unverified fields clearly marked "Not Available" / "Requires Confirmation".`
             : hasWarnings
-              ? `Complete memo generated${elapsedSec}. Some unverified sections marked for confirmation.`
-              : `Memo synthesized via parallel bulk scrutiny${elapsedSec} and normalized to Million BDT (4 decimal places). Review discrepancies and preview all 8 pages.`,
+              ? `Complete IC Memo generated${elapsedSec}. Some unverified sections marked for confirmation.`
+              : `IC Memo synthesized via deep cross-document scrutiny${elapsedSec}${slotCount > 0 ? `, populated ${slotCount} master sample slots` : ''}, and normalized to Million BDT (4 decimal places).`,
       });
       setActiveSection('extracted');
     } catch (err) {
@@ -504,6 +654,7 @@ export default function App() {
       setStatusNotice({ type: 'error', message: msg });
     } finally {
       setIsSynthesizing(false);
+      setProcessingProgress(null);
     }
   };
 
@@ -1052,18 +1203,30 @@ export default function App() {
 
               {(isAnalyzing || isSynthesizing) && (
                 <div className="glass-panel-palette rounded-2xl p-5 th-ink space-y-3">
-                  <div className="flex items-center gap-3 text-sm font-semibold">
-                    <RefreshCw className="w-4 h-4 animate-spin th-ink-accent shrink-0" />
-                    <span>
-                      {isAnalyzing
-                        ? 'Reschedule with Tuhin is scrutinizing uploaded documents and extracting structured tables...'
-                        : 'Cross-referencing all core & supporting documents and synthesizing the complete 8-page memo...'}
-                    </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
+                    <div className="flex items-center gap-3">
+                      <RefreshCw className="w-4 h-4 animate-spin th-ink-accent shrink-0" />
+                      <span>
+                        {processingProgress?.stage ||
+                          (isAnalyzing
+                            ? 'Reschedule with Tuhin is scrutinizing uploaded documents in parallel...'
+                            : 'Cross-referencing all documents and synthesizing the complete IC Memo...')}
+                      </span>
+                    </div>
+                    {processingProgress && (
+                      <span className="text-xs font-mono th-ink-muted tabular-nums">
+                        {processingProgress.total > 0
+                          ? `${processingProgress.completed}/${processingProgress.total} · `
+                          : ''}
+                        {processingProgress.active > 0 ? `${processingProgress.active} active · ` : ''}
+                        {processingProgress.elapsedSec.toFixed(1)}s
+                      </span>
+                    )}
                   </div>
                   <div className="progress-track">
                     <div
-                      className="progress-fill"
-                      style={{ width: isAnalyzing ? '48%' : '82%' }}
+                      className="progress-fill transition-all duration-300"
+                      style={{ width: `${processingProgress?.percent ?? (isAnalyzing ? 48 : 82)}%` }}
                     />
                   </div>
                 </div>
@@ -1094,6 +1257,7 @@ export default function App() {
                 discrepancies={memo.discrepancies}
                 isAnalyzing={isAnalyzing}
                 isSynthesizing={isSynthesizing}
+                processingProgress={processingProgress}
                 analysisError={analysisError}
                 onConfirmCategory={handleConfirmCategory}
                 onReExtractDoc={handleReExtractDoc}

@@ -75,6 +75,12 @@ export async function parseUploadedFile(
 
   const buffer = await file.arrayBuffer();
 
+  const compactText = (raw: string): string =>
+    raw
+      .replace(/[ \t]+\n/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+
   // Excel spreadsheets (.xlsx / .xls) -> extract structured sheet tables
   if (ext === 'xlsx' || ext === 'xls') {
     try {
@@ -83,7 +89,7 @@ export async function parseUploadedFile(
       for (const sheetName of wb.SheetNames) {
         const ws = wb.Sheets[sheetName];
         const csv = XLSX.utils.sheet_to_csv(ws, { blankrows: false });
-        sheetTexts.push(`=== SHEET: ${sheetName} ===\n${csv}`);
+        sheetTexts.push(`=== SHEET: ${sheetName} ===\n${compactText(csv)}`);
       }
       baseDoc.sheetNames = wb.SheetNames;
       baseDoc.extractedText = sheetTexts.join('\n\n');
@@ -98,7 +104,7 @@ export async function parseUploadedFile(
   if (ext === 'docx') {
     try {
       const result = await mammoth.extractRawText({ arrayBuffer: buffer });
-      baseDoc.extractedText = result.value || '';
+      baseDoc.extractedText = compactText(result.value || '');
     } catch {
       baseDoc.extractedText = '';
       baseDoc.errorMessage = 'Could not parse DOCX file. Verify file is valid and unencrypted.';

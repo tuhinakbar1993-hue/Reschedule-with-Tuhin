@@ -18,6 +18,8 @@ import {
 import { CIB_STATUS_ROWS, ReschedulingMemoData } from '../types/memo';
 import { getCibTotals, getLiabilityTotals, getValuationTotals } from './calculations';
 import { dataUrlToUint8Array, SampleDocxProfile } from './sampleTemplate';
+import { generateSampleReplicatedDocx } from './sampleReplicator';
+import { loadSampleDocxBinary } from './storage';
 
 let FONT = 'Times New Roman';
 let DOTTED_BORDER: {
@@ -337,7 +339,17 @@ export async function generateReschedulingDocx(
   memo: ReschedulingMemoData,
   sampleProfile?: SampleDocxProfile | null
 ): Promise<Blob> {
-  // Dynamically configure styling from uploaded sample DOCX, or keep exact default template
+  // Exact Replication Mode: if a custom uploaded sample .docx binary is stored,
+  // clone its exact OOXML archive directly (preserving 100% of formatting, nested tables,
+  // column widths, merges, shading, styles, headers, footers, media, and page breaks).
+  if (sampleProfile?.id) {
+    const originalBinary = await loadSampleDocxBinary(sampleProfile.id);
+    if (originalBinary && originalBinary.byteLength > 0) {
+      return generateSampleReplicatedDocx(memo, sampleProfile, originalBinary);
+    }
+  }
+
+  // Default 8-page Sammilito Islami Bank PLC template (or styled rebuild if sample binary unavailable)
   FONT = sampleProfile?.primaryFont || 'Times New Roman';
   const bStyle =
     sampleProfile?.tableBorderStyle === 'single'
@@ -2144,11 +2156,15 @@ export interface DocxValidationResult {
  * Validates the generated DOCX Blob by verifying ZIP/OOXML structure,
  * repeating header, footer page numbering, embedded media artwork, and size.
  */
-export async function validateGeneratedDocxBlob(blob: Blob): Promise<DocxValidationResult> {
+export async function validateGeneratedDocxBlob(
+  blob: Blob,
+  sampleProfile?: SampleDocxProfile | null
+): Promise<DocxValidationResult> {
   const buf = await blob.arrayBuffer();
   const bytes = new Uint8Array(buf);
   const isZip = bytes.length > 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
   const ascii = new TextDecoder('latin1').decode(bytes);
+  const isCustomSample = Boolean(sampleProfile?.fileName);
 
   const checks = [
     {
@@ -2159,27 +2175,37 @@ export async function validateGeneratedDocxBlob(blob: Blob): Promise<DocxValidat
     {
       label: 'Editable Document XML (word/document.xml)',
       passed: ascii.includes('word/document.xml'),
-      detail: 'All headings, tables, cells, and narratives stored as editable Word XML.',
+      detail: isCustomSample
+        ? `Cloned verbatim from master sample "${sampleProfile?.fileName}" with editable Word XML.`
+        : 'All headings, tables, cells, and narratives stored as editable Word XML.',
     },
     {
-      label: 'Official Repeating Header (word/header1.xml)',
-      passed: ascii.includes('word/header1.xml'),
-      detail: 'Bank heading, Bismillah calligraphy, logo, and Rescheduling tag included.',
+      label: 'Repeating Header Preserved',
+      passed: ascii.includes('word/header') || (isCustomSample && (sampleProfile?.headerLines?.length || 0) === 0),
+      detail: ascii.includes('word/header')
+        ? 'Original repeating header XML preserved intact.'
+        : 'Template has no repeating header XML part.',
     },
     {
-      label: 'Dynamic Page Numbering Footer (word/footer1.xml)',
-      passed: ascii.includes('word/footer1.xml'),
-      detail: 'Editable Page X of Y fields attached to A4 section footer.',
+      label: 'Footer & Page Numbering Preserved',
+      passed: ascii.includes('word/footer') || (isCustomSample && !sampleProfile?.hasPageNumbers),
+      detail: ascii.includes('word/footer')
+        ? 'Editable footer and page numbering fields preserved in section layout.'
+        : 'Template has no footer XML part.',
     },
     {
-      label: 'Embedded Original Bank Logo & Bismillah Artwork',
-      passed: ascii.includes('word/media/'),
-      detail: 'Authentic vector/raster assets from the reference PDF embedded inside DOCX.',
+      label: 'Embedded Media & Artwork Preserved',
+      passed: ascii.includes('word/media/') || (isCustomSample && (sampleProfile?.mediaCount || 0) === 0),
+      detail: ascii.includes('word/media/')
+        ? 'All authentic logos, signatures, and embedded artwork retained inside DOCX.'
+        : 'No embedded media assets required by this template.',
     },
     {
       label: 'Minimum Content Integrity',
-      passed: bytes.length > 20000,
-      detail: `Generated file size: ${(bytes.length / 1024).toFixed(1)} KB across 8 formatted A4 pages.`,
+      passed: bytes.length > (isCustomSample ? 8000 : 20000),
+      detail: isCustomSample
+        ? `Generated file size: ${(bytes.length / 1024).toFixed(1)} KB replicating "${sampleProfile?.fileName}".`
+        : `Generated file size: ${(bytes.length / 1024).toFixed(1)} KB across 8 formatted A4 pages.`,
     },
   ];
 

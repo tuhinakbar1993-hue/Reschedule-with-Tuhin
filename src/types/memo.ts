@@ -597,6 +597,8 @@ export interface ReschedulingMemoData {
   missingItems: MissingInfoItem[];
   lockedSections: string[];
   lastSynthesizedAt?: string;
+  templateProfileId?: string;
+  templateReplacements?: Record<string, string>;
 }
 
 export type WorkspaceSection =

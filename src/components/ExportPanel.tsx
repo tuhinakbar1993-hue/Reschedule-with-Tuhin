@@ -16,6 +16,11 @@ import {
   validateGeneratedDocxBlob,
 } from '../lib/docxGenerator';
 import { SampleDocxProfile } from '../lib/sampleTemplate';
+import {
+  compareGeneratedDocxWithSample,
+  SampleComparisonReport,
+} from '../lib/sampleReplicator';
+import { loadSampleDocxBinary } from '../lib/storage';
 import { SampleTemplateCard } from './SampleTemplateCard';
 
 interface ExportPanelProps {
@@ -35,6 +40,7 @@ export const ExportPanel: React.FC<ExportPanelProps> = ({
 }) => {
   const [isGenerating, setIsGenerating] = useState(false);
   const [validation, setValidation] = useState<DocxValidationResult | null>(null);
+  const [parityReport, setParityReport] = useState<SampleComparisonReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [lastFileName, setLastFileName] = useState<string | null>(null);
   const [lastBlobUrl, setLastBlobUrl] = useState<string | null>(null);
@@ -46,11 +52,24 @@ export const ExportPanel: React.FC<ExportPanelProps> = ({
 
   const handleGenerateAndDownload = async () => {
     setError(null);
+    setParityReport(null);
     setIsGenerating(true);
     try {
       const blob = await generateReschedulingDocx(memo, sampleTemplate);
-      const checkResult = await validateGeneratedDocxBlob(blob);
+      const checkResult = await validateGeneratedDocxBlob(blob, sampleTemplate);
       setValidation(checkResult);
+
+      if (sampleTemplate) {
+        try {
+          const originalBinary = sampleTemplate.hasOriginalBinary
+            ? await loadSampleDocxBinary(sampleTemplate.id)
+            : null;
+          const report = await compareGeneratedDocxWithSample(blob, sampleTemplate, originalBinary);
+          setParityReport(report);
+        } catch {
+          // Non-fatal: basic structural validation already ran
+        }
+      }
 
       if (!checkResult.valid) {
         setError(
@@ -150,7 +169,7 @@ export const ExportPanel: React.FC<ExportPanelProps> = ({
             </div>
             <span className="text-xs font-mono th-ink-muted font-semibold whitespace-nowrap">
               {sampleTemplate
-                ? `${sampleTemplate.paperPreset} · ${sampleTemplate.primaryFont}`
+                ? `${sampleTemplate.hasOriginalBinary ? 'Exact Sample Clone · ' : ''}${sampleTemplate.paperPreset} · ${sampleTemplate.primaryFont}`
                 : 'A4 · 8 Pages · Times New Roman'}
             </span>
           </div>
@@ -226,6 +245,57 @@ export const ExportPanel: React.FC<ExportPanelProps> = ({
                   </li>
                 ))}
               </ul>
+            </div>
+          )}
+
+          {parityReport && (
+            <div className="pt-2 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-bold th-ink">
+                  Master Sample Format Parity Check
+                </h3>
+                <div className="flex items-center gap-3 text-xs font-mono">
+                  <span className={parityReport.passed ? 'th-ink-secondary font-bold' : 'th-ink-accent font-bold'}>
+                    {parityReport.overallMatchPct}% Exact Match
+                  </span>
+                  <span className="th-ink-muted">
+                    {parityReport.remainingPlaceholders === 0
+                      ? '0 unfilled blanks'
+                      : `${parityReport.remainingPlaceholders} blank placeholder(s) remaining`}
+                  </span>
+                </div>
+              </div>
+              <div className="overflow-x-auto border th-border rounded-xl th-surface-strong">
+                <table className="w-full text-xs">
+                  <thead className="th-table-head th-ink border-b th-border">
+                    <tr>
+                      <th className="text-left px-3 py-2 font-semibold">Formatting Dimension</th>
+                      <th className="text-left px-3 py-2 font-semibold">Master Sample</th>
+                      <th className="text-left px-3 py-2 font-semibold">Generated Output</th>
+                      <th className="text-center px-3 py-2 font-semibold">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y th-divide">
+                    {parityReport.checks.map((ch) => (
+                      <tr key={ch.label}>
+                        <td className="px-3 py-2 font-medium th-ink">
+                          <div>{ch.label}</div>
+                          <div className="text-[11px] font-normal th-ink-muted">{ch.detail}</div>
+                        </td>
+                        <td className="px-3 py-2 font-mono text-[11px] th-ink-muted">{ch.sampleValue}</td>
+                        <td className="px-3 py-2 font-mono text-[11px] th-ink-secondary font-semibold">{ch.outputValue}</td>
+                        <td className="px-3 py-2 text-center">
+                          {ch.passed ? (
+                            <CheckCircle2 className="w-4 h-4 th-ink-secondary mx-auto" />
+                          ) : (
+                            <XCircle className="w-4 h-4 th-ink-accent mx-auto" />
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>
