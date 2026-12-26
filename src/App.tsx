@@ -35,13 +35,10 @@ import {
 } from './lib/sampleTemplate';
 import {
   clearAllSession,
-  clearDeveloperPhoto,
   clearSampleDocxBinary,
-  loadDeveloperPhoto,
   loadDocsMetaSession,
   loadMemoSession,
   loadSampleTemplate,
-  saveDeveloperPhoto,
   saveDocsMetaSession,
   saveMemoSession,
   saveSampleTemplate,
@@ -89,9 +86,6 @@ export default function App() {
   }, [activeTheme]);
 
   const activeThemeMeta = useMemo(() => getThemeById(activeTheme), [activeTheme]);
-
-  const [customDevPhoto, setCustomDevPhoto] = useState<string | null>(() => loadDeveloperPhoto());
-  const developerPhoto = customDevPhoto || DEFAULT_DEV_PHOTO;
 
   const [sampleTemplate, setSampleTemplate] = useState<SampleDocxProfile | null>(() =>
     loadSampleTemplate()
@@ -147,16 +141,6 @@ export default function App() {
   useEffect(() => {
     saveSampleTemplate(sampleTemplate);
   }, [sampleTemplate]);
-
-  const handleUploadDevPhoto = (dataUrl: string) => {
-    setCustomDevPhoto(dataUrl);
-    saveDeveloperPhoto(dataUrl);
-  };
-
-  const handleResetDevPhoto = () => {
-    setCustomDevPhoto(null);
-    clearDeveloperPhoto();
-  };
 
   const handleSetSampleTemplate = (profile: SampleDocxProfile | null) => {
     setSampleTemplate(profile);
@@ -797,15 +781,12 @@ export default function App() {
     return (
       <>
         <DeveloperProfileScreen
-          developerPhoto={developerPhoto}
-          hasCustomPhoto={Boolean(customDevPhoto)}
-          onUploadPhoto={handleUploadDevPhoto}
-          onResetPhoto={handleResetDevPhoto}
+          developerPhoto={DEFAULT_DEV_PHOTO}
           onStart={() => setStarted(true)}
           onOpenThemes={() => setThemeGalleryOpen(true)}
           activeThemeName={activeThemeMeta.shortName}
         />
-        <FloatingDeveloperPanel photoSrc={developerPhoto} variant="light" />
+        <FloatingDeveloperPanel photoSrc={DEFAULT_DEV_PHOTO} variant="light" />
         <ThemeGalleryModal
           open={themeGalleryOpen}
           activeTheme={activeTheme}
@@ -1322,10 +1303,7 @@ export default function App() {
           {activeSection === 'developer' && (
             <div className="pb-24">
               <DeveloperProfileScreen
-                developerPhoto={developerPhoto}
-                hasCustomPhoto={Boolean(customDevPhoto)}
-                onUploadPhoto={handleUploadDevPhoto}
-                onResetPhoto={handleResetDevPhoto}
+                developerPhoto={DEFAULT_DEV_PHOTO}
                 isEmbedded
               />
             </div>
@@ -1334,7 +1312,7 @@ export default function App() {
       </div>
 
       {/* Persistent Light Floating Developer Profile Panel */}
-      <FloatingDeveloperPanel photoSrc={developerPhoto} variant="light" />
+      <FloatingDeveloperPanel photoSrc={DEFAULT_DEV_PHOTO} variant="light" />
 
       {/* Theme Gallery Modal */}
       <ThemeGalleryModal

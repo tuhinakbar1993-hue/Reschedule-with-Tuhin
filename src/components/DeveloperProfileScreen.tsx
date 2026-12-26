@@ -1,11 +1,8 @@
-import React, { useRef } from 'react';
-import { ArrowRight, Upload, RotateCcw, Building2, GraduationCap, ShieldCheck, Palette } from 'lucide-react';
+import React from 'react';
+import { ArrowRight, Building2, GraduationCap, ShieldCheck, Palette } from 'lucide-react';
 
 interface DeveloperProfileScreenProps {
   developerPhoto: string;
-  hasCustomPhoto: boolean;
-  onUploadPhoto: (dataUrl: string) => void;
-  onResetPhoto: () => void;
   onStart?: () => void;
   onOpenThemes?: () => void;
   activeThemeName?: string;
@@ -14,29 +11,11 @@ interface DeveloperProfileScreenProps {
 
 export const DeveloperProfileScreen: React.FC<DeveloperProfileScreenProps> = ({
   developerPhoto,
-  hasCustomPhoto,
-  onUploadPhoto,
-  onResetPhoto,
   onStart,
   onOpenThemes,
   activeThemeName,
   isEmbedded = false,
 }) => {
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !file.type.startsWith('image/')) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        onUploadPhoto(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
-    e.target.value = '';
-  };
-
   return (
     <div
       className={
@@ -167,8 +146,8 @@ export const DeveloperProfileScreen: React.FC<DeveloperProfileScreenProps> = ({
             </div>
 
             {/* Crystal Action Buttons */}
-            <div className="flex flex-wrap items-center gap-3.5 pt-2">
-              {!isEmbedded && onStart && (
+            {!isEmbedded && onStart && (
+              <div className="flex flex-wrap items-center gap-3.5 pt-2">
                 <button
                   onClick={onStart}
                   className="crystal-btn crystal-btn-primary px-7 py-3.5 text-base"
@@ -176,36 +155,8 @@ export const DeveloperProfileScreen: React.FC<DeveloperProfileScreenProps> = ({
                   <span>Start Preparing Memo</span>
                   <ArrowRight className="w-5 h-5" />
                 </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="crystal-btn crystal-btn-ghost px-4 py-2.5 text-sm"
-              >
-                <Upload className="w-4 h-4 th-ink-secondary" />
-                <span>Replace Developer Photo</span>
-              </button>
-
-              {hasCustomPhoto && (
-                <button
-                  type="button"
-                  onClick={onResetPhoto}
-                  className="crystal-btn crystal-btn-burnt px-3.5 py-2.5 text-sm"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>Restore Default Photo</span>
-                </button>
-              )}
-
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                onChange={handlePhotoChange}
-                className="hidden"
-              />
-            </div>
+              </div>
+            )}
 
             {!isEmbedded && (
               <div className="pt-1 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-medium th-ink-muted">

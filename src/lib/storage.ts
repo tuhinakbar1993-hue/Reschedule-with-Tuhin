@@ -3,7 +3,6 @@ import { SampleDocxProfile } from './sampleTemplate';
 
 const MEMO_KEY = 'rwt_rescheduling_memo_v1';
 const DOCS_META_KEY = 'rwt_rescheduling_docs_meta_v1';
-const DEV_PHOTO_KEY = 'rwt_developer_photo_v1';
 const SAMPLE_TPL_KEY = 'rwt_sample_template_v1';
 
 export function saveMemoSession(memo: ReschedulingMemoData): void {
@@ -38,31 +37,6 @@ export function loadDocsMetaSession(): UploadedDocument[] {
     return raw ? (JSON.parse(raw) as UploadedDocument[]) : [];
   } catch {
     return [];
-  }
-}
-
-export function saveDeveloperPhoto(dataUrl: string): void {
-  try {
-    localStorage.setItem(DEV_PHOTO_KEY, dataUrl);
-  } catch {
-    // Ignore quota errors
-  }
-}
-
-export function loadDeveloperPhoto(): string | null {
-  try {
-    return localStorage.getItem(DEV_PHOTO_KEY) || localStorage.getItem('sib_developer_photo_v1');
-  } catch {
-    return null;
-  }
-}
-
-export function clearDeveloperPhoto(): void {
-  try {
-    localStorage.removeItem(DEV_PHOTO_KEY);
-    localStorage.removeItem('sib_developer_photo_v1');
-  } catch {
-    // Ignore
   }
 }
 
